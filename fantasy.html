@@ -11,7 +11,7 @@
   <!-- Returning visitors: hide the intro loader before first paint so cached data shows instantly. -->
   <script>try{if(localStorage.getItem('ZENNI_FANTASY_LEAGUE_LAST_GOOD_V1')){document.documentElement.classList.add('has-warm-cache');}}catch(e){}</script>
   <style>html.has-warm-cache #leagueLoader{display:none!important}html.has-warm-cache body.is-loading{overflow:auto!important}</style>
-  <link rel="stylesheet" href="fantasy.css?v=20261110-unified-standings-v1">
+  <link rel="stylesheet" href="fantasy.css?v=20261128-season-honors-v1">
 <link rel="stylesheet" href="connection-assist.css?v=1.8.2"><script defer src="connection-assist.js?v=1.8.2"></script></head>
 <body><noscript><p style="padding:24px;color:white;background:#07111f">JavaScript is required to connect to Zenni League.</p></noscript>
 
@@ -86,7 +86,7 @@
         <button class="nav-tab is-active" type="button" data-tab="overview">Overview</button>
         <button class="nav-tab battle-nav" type="button" data-tab="battle">Battle Center</button>
         <button class="nav-tab" type="button" data-tab="grades">Grades</button>
-        <button class="nav-tab" type="button" data-tab="awards">Weekly Awards</button>
+        <button class="nav-tab" type="button" data-tab="awards">Awards Center</button>
         <button class="nav-tab" type="button" data-tab="standings">Standings</button>
         <button class="nav-tab" type="button" data-tab="teams">Teams</button>
         <button class="nav-tab draft-nav" type="button" data-tab="draft">Draft Day</button>
@@ -222,7 +222,7 @@
             <div class="overview-shortcut-grid">
               <button type="button" data-tab-open="battle" class="overview-shortcut overview-shortcut-battle"><span class="overview-shortcut-art">⚔</span><strong>Battle Center</strong><small>Matchups and FantasyCast</small><b aria-hidden="true">↗</b></button>
               <button type="button" data-tab-open="grades" class="overview-shortcut overview-shortcut-grades"><span class="overview-shortcut-art">A+</span><strong>Grades</strong><small>Weekly team report cards</small><b aria-hidden="true">↗</b></button>
-              <button type="button" data-tab-open="awards" class="overview-shortcut overview-shortcut-awards"><span class="overview-shortcut-art">★</span><strong>Weekly Awards</strong><small>Top performers and honors</small><b aria-hidden="true">↗</b></button>
+              <button type="button" data-tab-open="awards" class="overview-shortcut overview-shortcut-awards"><span class="overview-shortcut-art">★</span><strong>Awards Center</strong><small>Top performers and honors</small><b aria-hidden="true">↗</b></button>
               <button type="button" data-tab-open="standings" class="overview-shortcut overview-shortcut-standings"><span class="overview-shortcut-art">▥</span><strong>Standings</strong><small>League rankings</small><b aria-hidden="true">↗</b></button>
               <button type="button" data-tab-open="teams" class="overview-shortcut overview-shortcut-teams"><span class="overview-shortcut-art">◈</span><strong>Teams</strong><small>Rosters and team details</small><b aria-hidden="true">↗</b></button>
               <button type="button" data-tab-open="draft" class="overview-shortcut overview-shortcut-draft"><span class="overview-shortcut-art">#1</span><strong>Draft Day</strong><small>Draft results and board</small><b aria-hidden="true">↗</b></button>
@@ -300,8 +300,9 @@
             <button type="button" class="wa-tab is-active" id="awardsTab-players" data-awards-section="players" role="tab" aria-selected="true" aria-controls="awardsPlayersPanel"><svg class="wa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></svg><span>Player Leaders</span></button>
             <button type="button" class="wa-tab" id="awardsTab-honors" data-awards-section="honors" role="tab" aria-selected="false" aria-controls="awardsHonorsPanel"><svg class="wa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a1 1 0 0 0-1 1c0 2.2 1.6 4 4 4M16 6h3a1 1 0 0 1 1 1c0 2.2-1.6 4-4 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/></svg><span>Team Honors</span></button>
             <button type="button" class="wa-tab" id="awardsTab-records" data-awards-section="records" role="tab" aria-selected="false" aria-controls="awardsRecordsPanel"><svg class="wa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 19V10M10 19V5M15 19v-7M20 19V8"/></svg><span>Season Records</span></button>
-          </div>
+          <button type="button" class="wa-tab" data-awards-section="season" role="tab" aria-selected="false" aria-controls="seasonHonorsPanel">Season Honors</button></div>
 
+          <div class="wa-section-panel" id="seasonHonorsPanel" data-awards-panel="season" hidden><div class="sh-head"><span class="section-kicker">REGULAR SEASON EXCELLENCE</span><h2>SEASON HONORS</h2><p>Three awards. Independent of playoff results.</p><button type="button" class="wa-tab" id="shRefresh">Refresh rankings</button><p id="shStatus" role="status"></p></div><div id="shCards" class="sh-grid"></div></div>
           <div class="wa-section-panel" id="awardsPlayersPanel" data-awards-panel="players" role="tabpanel" aria-labelledby="awardsTab-players">
             <section class="feature-card top-stats-card top-performers-card awards-performers-card wa-leader-card">
               <div class="section-heading compact-heading performers-heading">
@@ -507,6 +508,6 @@
 
   <div class="live-toasts" id="liveToasts" aria-live="polite"></div>
 
-  <script src="fantasy.js?v=20261110-unified-standings-v1"></script>
+  <script src="fantasy.js?v=20261128-season-honors-v1"></script>
 </body>
 </html>

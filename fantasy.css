@@ -9361,3 +9361,6 @@ tr.is-mine .standing-name strong { color: var(--gold-2); }
   [data-view="standings"] .st-u-cut td { display:block; padding:9px 4px; }
   [data-view="standings"] .st-u-foot { font-size:10px; }
 }
+
+/* Season Honors */
+.sh-head{padding:24px 0}.sh-head h2{font:800 48px/1 'Barlow Condensed',sans-serif;margin:8px 0;color:var(--gold)}.sh-head p,.sh-card p{color:var(--muted)}.sh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.sh-card{background:var(--panel);border:1px solid rgba(245,183,40,.3);border-radius:20px;padding:20px;min-width:0}.sh-icon{font-size:42px;color:var(--gold)}.sh-card h3{font:800 28px/1 'Barlow Condensed',sans-serif;color:var(--gold-2)}.sh-card details{border-top:1px solid var(--line);padding:12px 0}.sh-card summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:13px}.sh-card summary strong{color:var(--gold)}.sh-metric{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);padding:6px 0}@media(max-width:900px){.sh-grid{grid-template-columns:1fr}}
