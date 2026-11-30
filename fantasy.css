@@ -9364,3 +9364,32 @@ tr.is-mine .standing-name strong { color: var(--gold-2); }
 
 /* Season Honors */
 .sh-head{padding:24px 0}.sh-head h2{font:800 48px/1 'Barlow Condensed',sans-serif;margin:8px 0;color:var(--gold)}.sh-head p,.sh-card p{color:var(--muted)}.sh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.sh-card{background:var(--panel);border:1px solid rgba(245,183,40,.3);border-radius:20px;padding:20px;min-width:0}.sh-icon{font-size:42px;color:var(--gold)}.sh-card h3{font:800 28px/1 'Barlow Condensed',sans-serif;color:var(--gold-2)}.sh-card details{border-top:1px solid var(--line);padding:12px 0}.sh-card summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:13px}.sh-card summary strong{color:var(--gold)}.sh-metric{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);padding:6px 0}@media(max-width:900px){.sh-grid{grid-template-columns:1fr}}
+
+.sh-integrity{grid-column:1/-1}.sh-integrity details{margin:5px 0}.sh-integrity summary{cursor:pointer}
+
+/* Season Honors V2.1 */
+.sh-integrity p{line-height:1.65}.sh-integrity details{overflow-wrap:anywhere}.sh-metric span{max-width:72%}.sh-card summary{align-items:center}.sh-card summary strong{white-space:nowrap}.sh-card details[open]{background:rgba(245,183,40,.035);border-radius:8px;padding:12px 8px}
+
+/* Season Honors V2.2: collapsed verification */
+.sh-integrity>summary{padding:4px 0;flex-wrap:wrap;color:var(--gold-2);font-size:14px}.sh-integrity>summary span{font-size:12px;color:var(--muted)}.sh-integrity:not([open]){padding:14px 20px}.sh-integrity[open]{padding:20px}.sh-integrity>summary::before{content:'▸';color:var(--gold)}.sh-integrity[open]>summary::before{content:'▾'}
+
+/* Season Honors 2.3.1 */
+.sh-rank-team,.sh-rank-score{display:flex;flex-direction:column;gap:5px;min-width:0}.sh-rank-team{flex:1;overflow-wrap:anywhere}.sh-rank-score{text-align:right;flex-shrink:0}.sh-rank-team small,.sh-rank-score small{font-size:11px;color:var(--muted);line-height:1.4}.sh-rank-score strong{font-size:16px}.sh-card summary:has(.sh-rank-team){align-items:flex-start}.sh-rank-score small{max-width:125px}@media(max-width:480px){.sh-rank-score small{max-width:90px}}
+
+
+/* Season Honors V2.3.2 – W/L/T colored animated badges */
+.sh-record-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.sh-record-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.12);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;position:relative;overflow:hidden;transform:translateZ(0);animation:shRecordFloat 4.8s ease-in-out infinite}
+.sh-record-badge::after{content:'';position:absolute;inset:0;background:linear-gradient(120deg,transparent 0%,rgba(255,255,255,.18) 45%,transparent 75%);transform:translateX(-130%);animation:shRecordSweep 3.8s ease-in-out infinite}
+.sh-record-badge.is-win{color:#8cf7ba;background:rgba(28,102,63,.22);border-color:rgba(94,233,158,.36);box-shadow:0 0 0 1px rgba(94,233,158,.06),0 0 18px rgba(78,199,132,.10)}
+.sh-record-badge.is-loss{color:#ff9b9b;background:rgba(128,32,45,.20);border-color:rgba(255,111,135,.34);box-shadow:0 0 0 1px rgba(255,111,135,.06),0 0 18px rgba(220,76,105,.10);animation-duration:5.4s}
+.sh-record-badge.is-tie{color:#8dc6ff;background:rgba(32,73,128,.20);border-color:rgba(93,165,255,.34);box-shadow:0 0 0 1px rgba(93,165,255,.06),0 0 18px rgba(74,137,255,.10);animation-duration:6s}
+.sh-record-key{opacity:.82}
+.sh-record-value{font-size:11px;color:#fff}
+.sh-record-note{font-size:11px;color:var(--muted)}
+.sh-rank-team small .sh-record-line{margin-top:2px}
+.sh-rank-team small:last-child{display:block}
+.sh-rank-team small:last-child .sh-record-line{margin-right:6px}
+@keyframes shRecordFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes shRecordSweep{0%,15%{transform:translateX(-130%)}55%,100%{transform:translateX(130%)}}
+@media (prefers-reduced-motion: reduce){.sh-record-badge,.sh-record-badge::after{animation:none}}

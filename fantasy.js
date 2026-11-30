@@ -8884,26 +8884,87 @@ function escapeHtml(value) {
 function escapeAttr(value) {
   return escapeHtml(value);
 } 
+function shRecordBadge_(label, value, type){
+  return `<span class="sh-record-badge is-${type}"><span class="sh-record-key">${label}</span><span class="sh-record-value">${value}</span></span>`;
+}
+
+function shRecordLine_(wins, losses, ties, note=''){
+  return `<span class="sh-record-line">${shRecordBadge_('W', wins, 'win')}${shRecordBadge_('L', losses, 'loss')}${shRecordBadge_('T', ties, 'tie')}${note ? `<span class="sh-record-note">${escapeHtml(note)}</span>` : ''}</span>`;
+}
+
 let shBusy=false;
 async function loadSeasonHonors_(){
- if(shBusy||!state.league)return; shBusy=true;
- const status=document.getElementById('shStatus'), cards=document.getElementById('shCards');
+ if(shBusy||!state.league)return;shBusy=true;
+ const status=document.getElementById('shStatus'),cards=document.getElementById('shCards');
  try{
- const end=Number(state.league.regularSeasonWeeks||14), limit=Math.min(end,Number(state.league.currentWeek||1));
- const weeks=[], scoreWeeks=[]; let teams=[]; const missing=[];
- for(let w=1;w<=limit;w++){status.textContent=`Verifying Week ${w} of ${limit}…`;try{const p=await api_('seasonAwards',{week:w});if(!p.ok)throw Error(p.error);teams=p.teams;if(p.scores)scoreWeeks.push(p);else if(p.rows)scoreWeeks.push({...p,scores:p.rows});if(p.rows)weeks.push(p);else missing.push(w);}catch(e){missing.push(w);}}
- if(!weeks.length)throw Error('No verified weeks available. Retry after ESPN scoring is available.');
- const avg=(a,f)=>a.length?a.reduce((s,x)=>s+f(x),0)/a.length:0, clamp=x=>Math.max(0,Math.min(100,x));
- const half=Math.floor(end/2), final=weeks.length===end&&missing.length===0;
- const data=teams.map(t=>{const r=weeks.map(w=>({...w.rows.find(x=>x.id===t.id),week:w.week})), a=r.filter(x=>x.week<=half),b=r.filter(x=>x.week>half);const mean=avg(r,x=>x.score), sd=Math.sqrt(avg(r,x=>(x.score-mean)**2));return {...t,r,a,b,pf:mean,win:avg(r,x=>x.win)*100,cons:mean>0?clamp(100-100*sd/mean):0,top:avg(r,x=>x.top)*100,eff:avg(r,x=>x.eff),grade:avg(r,x=>x.grade),proj:avg(r,x=>x.score/x.projection),firstWin:avg(a,x=>x.win),lastWin:avg(b,x=>x.win),firstPF:avg(a,x=>x.score),lastPF:avg(b,x=>x.score)};});
- const rank=(list,fn)=>new Map(list.slice().sort((a,b)=>fn(b)-fn(a)||b.pf-a.pf||a.id-b.id).map((x,i)=>[x.id,i+1]));
- const comeback=data.map(t=>{const r=scoreWeeks.map(w=>({...w.scores.find(x=>x.id===t.id),week:w.week})),a=r.filter(x=>x.week<=half),b=r.filter(x=>x.week>half);return {...t,a,b,pf:avg(r,x=>x.score),win:avg(r,x=>x.win)*100,firstWin:avg(a,x=>x.win),lastWin:avg(b,x=>x.win),firstPF:avg(a,x=>x.score),lastPF:avg(b,x=>x.score),gradeA:t.a,gradeB:t.b};});
- const first=rank(comeback,x=>x.firstWin*100000+x.firstPF), last=rank(comeback,x=>x.win*100000+x.pf);
- const norm=(x,max)=>max>0?clamp(x/max*100):0, maxPF=Math.max(...data.map(x=>x.pf)),maxTop=Math.max(...data.map(x=>x.top));
- const bonus=t=>({1:100,2:90,3:80,4:80,5:70,6:70,7:60,8:60}[t.seed]||0);
- const definitions=[['MVP of the Season','🏆',t=>!final||bonus(t)>0,t=>[['Fantasy points',35,norm(t.pf,maxPF)],['Win rate',25,t.win],['Consistency',15,t.cons],['Top scorer',10,norm(t.top,maxTop)],['Playoff seed',15,bonus(t)]]],['Manager of the Season','★',t=>t.active,t=>[['Lineup efficiency',35,t.eff],['Weekly grades',25,t.grade],['Projection performance',15,clamp(t.proj*75)],['Win rate',10,t.win],['Playoff seed',15,bonus(t)]]],['Comeback Manager of the Season','↗',t=>t.active&&t.a.length===half&&t.b.length>0&&t.firstWin<.5,t=>[['Win rate improvement',30,clamp((t.lastWin-t.firstWin)*100)],['Rank improvement',25,clamp((first.get(t.id)-last.get(t.id))/(data.length-1)*100)],['Playoff qualification',25,bonus(t)>0?100:0],['Scoring improvement',10,clamp((t.lastPF-t.firstPF)/Math.max(1,t.firstPF)*100)],['Grade improvement',10,t.gradeA.length===t.a.length&&t.gradeB.length===t.b.length?clamp(avg(t.gradeB,x=>x.grade)-avg(t.gradeA,x=>x.grade)):null]]]];
- status.textContent=`${scoreWeeks.length}/${end} score weeks · ${weeks.length}/${end} lineup-verified weeks · ${final?'Regular season complete — review before locking':'Provisional rankings'}${missing.length?' · Unverified weeks: '+missing.join(', '):''}`;
- cards.innerHTML=definitions.map(([name,icon,eligible,metrics])=>{const ranked=(name.startsWith('Comeback')?comeback:data).filter(eligible).map(t=>{const parts=metrics(t);return {...t,parts,total:parts.reduce((s,p)=>s+(p[2]===null?0:p[1]*p[2]/100),0)}}).sort((a,b)=>b.total-a.total||b.pf-a.pf||a.id-b.id);return `<article class="sh-card"><span class="sh-icon">${icon}</span><h3>${name}</h3><p>${final?'Final calculation · pending lock':'Award race · provisional'}</p>${ranked.length?ranked.map((t,i)=>`<details><summary><b>${i+1}. ${escapeHtml(t.name)}</b><strong>${t.total.toFixed(2)}${t.parts.some(p=>p[2]===null)?' (partial)':''}</strong></summary>${t.parts.map(([label,weight,value])=>`<div class="sh-metric"><span>${label} (${weight}%)</span><b>${value===null?'Pending data':(weight*value/100).toFixed(2)+' / '+weight}</b></div>`).join('')}</details>`).join(''):`<p>${name.startsWith('Comeback')?`Verified score weeks: ${scoreWeeks.map(w=>w.week).join(', ')||'none'}. Requires Weeks 1–7 and at least one completed second-half week, plus a losing first-half record and active owner.`:'No eligible candidates yet.'}</p>`}</article>`}).join('');
+ const end=Number(state.league.regularSeasonWeeks||14),limit=Math.min(end,Number(state.league.currentWeek||1)),scores=[],lineups=[],checks=[],payloads=[];let teams=[],playoffCount=Number(state.league.playoffTeams||8),current=Number(state.league.currentWeek||1);
+ for(let w=1;w<=limit;w++){status.textContent=`Verifying Week ${w} of ${limit}…`;try{let p;for(let attempt=0;attempt<2;attempt++){try{p=await api_('seasonAwards',{week:w});break;}catch(e){if(attempt===1)throw e;}}if(!p.ok||p.version!==23)throw Error('Deploy updated API');payloads.push(p);teams=p.teams;playoffCount=p.playoffTeams||playoffCount;current=p.current;if(p.scores)scores.push(p);if(p.rows)lineups.push(p);checks.push({w,score:!!p.scores,lineup:!!p.rows,issues:[...(p.issues||[]),{id:null,reason:p.transactions?.ok?`Transactions: ${p.transactions.matching} matching; ${p.transactions.ambiguous} ambiguous trade accepts; ${p.transactions.invalid} invalid records`:(p.transactions?.reason||'Transactions unavailable')}]});}catch(e){checks.push({w,error:e.message});}}
+ if(!scores.length)throw Error('No verified results. Confirm the updated Apps Script deployment and retry.');
+ const avg=(a,f)=>a.length?a.reduce((s,x)=>s+f(x),0)/a.length:null,clamp=x=>Math.max(0,Math.min(100,x)),half=Math.floor(end/2),full=scores.length===end,official=full&&current>end;
+ const pctRank=(value,values)=>value==null||!values.length?null:values.length===1?100:100*(values.filter(v=>v<value).length+(values.filter(v=>v===value).length-1)/2)/(values.length-1);
+ const data=teams.map(t=>{const r=scores.map(w=>({...w.scores.find(x=>Number(x.id)===Number(t.id)),week:w.week,allPlay:avg(w.scores.filter(x=>Number(x.id)!==Number(t.id)),x=>{const own=w.scores.find(y=>Number(y.id)===Number(t.id)).score;return own>x.score?1:own===x.score?.5:0;})})),a=r.filter(x=>x.week<=half),b=r.filter(x=>x.week>half),lr=lineups.map(w=>w.rows.find(x=>Number(x.id)===Number(t.id)));let streak=0,maxStreak=0,prev=0;for(const x of a){streak=x.win===0?(x.week===prev+1?streak+1:1):0;maxStreak=Math.max(streak,maxStreak);prev=x.week;}const mean=avg(r,x=>x.score),cv=mean>0&&r.length>=2?Math.sqrt(avg(r,x=>(x.score-mean)**2))/mean:null;return {...t,a,b,wins:r.filter(x=>x.win===1).length,losses:r.filter(x=>x.win===0).length,ties:r.filter(x=>x.win===.5).length,win:avg(r,x=>x.win)*100,pf:r.reduce((s,x)=>s+x.score,0),eff:avg(lr,x=>x.eff),first:avg(a,x=>x.win),last:avg(b,x=>x.win),firstPF:a.reduce((n,x)=>n+x.score,0),lastPF:b.reduce((n,x)=>n+x.score,0),allPlay:avg(r,x=>x.allPlay)*100,cv,maxStreak};});
+ const tx=shManagementEvidence_(payloads,teams,end),secondTx=shManagementEvidence_(payloads,teams,end,half);
+ const maxPF=Math.max(...data.map(t=>t.pf)),qualified=t=>t.seed>0&&t.seed<=playoffCount;
+ const midpoint=data.slice().sort((a,b)=>b.first-a.first||b.firstPF-a.firstPF),recent=data.slice().sort((a,b)=>b.win-a.win||b.pf-a.pf);
+ const contiguous=scores.length>0&&scores.every((p,i)=>p.week===i+1),halfComplete=contiguous&&scores.length>=half;
+ const rankAt=(list,t,winKey,pfKey)=>1+list.filter(x=>x[winKey]>t[winKey]||(x[winKey]===t[winKey]&&x[pfKey]>t[pfKey])).length;
+ const draft=await shDraftValue_(payloads,teams,tx).catch(()=>new Map());
+ const rank=(v,k)=>pctRank(v,data.map(t=>t[k]).filter(x=>x!=null));
+ const defs=[['MVP of the Season','🏆',t=>true,t=>[['Total Points For',40,maxPF>0?clamp(t.pf/maxPF*100):null],['Regular-season winning percentage',30,t.win],['All-play winning percentage',20,t.allPlay],['Scoring consistency',10,t.cv==null?null:pctRank(-t.cv,data.filter(x=>x.cv!=null).map(x=>-x.cv))]]],['Manager of the Season','★',t=>t.active,t=>[['Starting lineup efficiency',35,t.eff],['Waiver and free-agent impact',25,tx.waiverReady?tx.waiverScore(t.id):null],['Draft value',15,draft.get(Number(t.id))??null],['Regular-season performance',15,t.win],['Trade impact',10,tx.tradeReady?tx.tradeScore(t.id):null]]],['Comeback Manager of the Season','↗',t=>t.active&&halfComplete&&t.a.length===half&&t.b.length&&t.first<.5&&t.last>.5&&(!official||qualified(t)),t=>[['Winning percentage improvement',40,clamp((t.last-t.first)*100)],['Standings improvement',30,halfComplete?clamp((rankAt(midpoint,t,'first','firstPF')-rankAt(recent,t,'win','pf'))/Math.max(1,teams.length-1)*100):null],['Second-half Points For ranking',20,rank(t.lastPF,'lastPF')],['Second-half roster acquisition impact',10,secondTx.waiverReady?secondTx.waiverScore(t.id):null]]]];
+
+ status.textContent=`${scores.length}/${end} score weeks · ${lineups.length}/${end} eligible lineup-verified weeks · ${official?'Season ended — review evidence':'Provisional rankings'} · Season Honors V2.3.2 · 11 eligible teams · Team 12 excluded (BYE)`;
+ cards.innerHTML=`<details class="sh-card sh-integrity" hidden><summary><b>Data integrity · ${scores.length}/${end} score weeks · ${lineups.length}/${end} lineup weeks</b><span>Show verification</span></summary><p>Team 12 (BYE) is excluded from award comparisons and lineup requirements. Official matchup wins against Team 12 remain counted. Completed results are independent of lineup evidence. ${escapeHtml(tx.summary)}</p>${checks.map(c=>`<details><summary>Week ${c.w} · ${c.score?'Scores verified':'Scores pending'} · ${c.lineup?'Lineups verified':'Lineups pending'}</summary>${escapeHtml(c.error||c.issues.map(i=>`Team ${i.id??'—'}: ${i.reason}`).join(' | ')||'No additional diagnostics')}</details>`).join('')}</details>`+defs.map(([name,icon,eligible,metrics])=>{const ranked=data.filter(eligible).map(t=>{const parts=metrics(t),available=parts.reduce((s,p)=>s+(p[2]===null?0:p[1]),0),total=parts.reduce((s,p)=>s+(p[2]===null?0:p[1]*p[2]/100),0);return {...t,parts,available,total,percent:available>0?total/available*100:null};}).sort((a,b)=>(b.percent??-1)-(a.percent??-1)||b.pf-a.pf||a.id-b.id);return `<article class="sh-card"><span class="sh-icon">${icon}</span><h3>${name}</h3>${ranked.map(t=>`<details><summary><div class="sh-rank-team"><b>${escapeHtml(t.name)}</b><small>${shRecordLine_(t.wins, t.losses, t.ties, !contiguous ? 'verified games only' : '')}</small>${name.startsWith('Comeback')?`<small>Midpoint: ${shRecordLine_(t.a.filter(x=>x.win===1).length, t.a.filter(x=>x.win===0).length, t.a.filter(x=>x.win===.5).length)} · Second half: ${shRecordLine_(t.b.filter(x=>x.win===1).length, t.b.filter(x=>x.win===0).length, t.b.filter(x=>x.win===.5).length)} · ${official?'Qualified':qualified(t)?'Currently in playoff position':'Outside current playoff position'}</small>`:''}</div><div class="sh-rank-score"><strong>${t.percent===null?'Pending':t.percent.toFixed(2)+'%'}</strong>${t.available<100?`<small>Provisional · ${t.available}% coverage</small>`:''}</div></summary>${name.startsWith('Manager')?`<div class="sh-metric"><span>Observed acquired starter points (partial evidence possible)</span><b>${tx.stats.get(t.id).waiver.toFixed(2)}</b></div><div class="sh-metric"><span>Observed trade net starter points (partial evidence possible)</span><b>${tx.stats.get(t.id).trade.toFixed(2)}</b></div>`:''}${t.parts.map(([label,weight,value])=>`<div class="sh-metric"><span>${label} (${weight}%)</span><b>${value===null?'Pending data':(weight*value/100).toFixed(2)+' / '+weight}</b></div>`).join('')}</details>`).join('')||'<p>No eligible candidates yet.</p>'}</article>`}).join('');
  }catch(e){status.textContent=e.message;}finally{shBusy=false;}
 }
 document.addEventListener('DOMContentLoaded',()=>document.getElementById('shRefresh')?.addEventListener('click',loadSeasonHonors_));
+
+// Conservative evidence: start credit the week AFTER the move, never before.
+// Weekly snapshots must reconcile to final scores. Ownership changes stop credit.
+function shManagementEvidence_(payloads,teams,end,afterWeek=0){
+ const stats=new Map(teams.map(t=>[Number(t.id),{waiver:0,trade:0}]));
+ const byWeek=new Map(payloads.map(p=>[p.week,p]));
+ const completed=payloads.filter(p=>p.scores).sort((a,b)=>a.week-b.week);
+ const last=completed.length?completed[completed.length-1].week:0;
+ const history=Array.from({length:last},(_,i)=>byWeek.get(i+1));
+ const coverage=history.filter(p=>p?.transactions?.ok).length;
+ const rosterComplete=history.every(p=>p?.scores&&teams.every(t=>p.snapshots?.some(s=>Number(s.id)===Number(t.id))));
+ const ambiguous=history.reduce((n,p)=>n+(p?.transactions?.ambiguous||0),0);
+ const invalid=history.reduce((n,p)=>n+(p?.transactions?.invalid||0),0);
+ const seen=new Set(), acquisitions=new Map(), trades=[];let counts=0,tradeCount=0,ownershipIssues=0;
+ const key=(team,player)=>`${team}:${player}`;
+ for(const p of history){if(!p)continue;
+ // Credit a player only while continuously held in verified weekly snapshots.
+ const snap=new Map((p.snapshots||[]).flatMap(t=>t.players.map(x=>[key(t.id,x.id),x])));
+ for(const [k,a] of acquisitions){const x=snap.get(k);if(!x){if(p.snapshots?.length===teams.length)acquisitions.delete(k);continue;}if(x.starter&&p.week>afterWeek)stats.get(a.team).waiver+=x.points;}
+ for(const t of trades){if(!t.active)continue;const x=snap.get(key(t.to,t.player));if(!x){if(p.snapshots?.length===teams.length)t.active=false;continue;}if(x.starter){stats.get(t.to).trade+=x.points;stats.get(t.from).trade-=x.points;}}
+ for(const t of p.transactions?.records||[]){if(seen.has(t.id))continue;seen.add(t.id);
+ if(t.type==='WAIVER'||t.type==='FREEAGENT'){for(const x of t.items){if(x.type==='ADD'&&stats.has(x.to)){acquisitions.set(key(x.to,x.player),{team:x.to});counts++;}}}
+ if(t.type==='TRADE_ACCEPT'){const moves=t.items.filter(x=>x.type==='TRADE'&&stats.has(x.from)&&stats.has(x.to)&&x.from!==x.to);if(t.items.some(x=>x.type==='TRADE'&&stats.has(x.from)!==stats.has(x.to)))ownershipIssues++;if(!moves.length){if(t.items.some(x=>x.type==='TRADE'&&(stats.has(x.from)||stats.has(x.to))))ownershipIssues++;continue;}tradeCount++;for(const x of moves){acquisitions.delete(key(x.from,x.player));trades.push({...x,active:true});}}
+ // Invalidate prior ownership when a player leaves; ignore lineup-only changes.
+ for(const x of t.items){if(x.type==='DROP'||x.type==='TRADE'){acquisitions.delete(key(x.from,x.player));for(const m of trades)if(m.to===x.from&&m.player===x.player)m.active=false;}}
+ }
+ }
+ const waiverReady=last>0&&coverage===last&&rosterComplete&&invalid===0;
+ const tradeReady=waiverReady&&ambiguous===0&&ownershipIssues===0;
+ const vals=[...stats.values()],maxWaiver=Math.max(0,...vals.map(x=>x.waiver)),maxTrade=Math.max(0,...vals.map(x=>Math.abs(x.trade)));
+ return {stats,waiverReady,tradeReady,waiverScore:id=>maxWaiver?Math.max(0,stats.get(id).waiver/maxWaiver*100):50,tradeScore:id=>maxTrade?50+50*stats.get(id).trade/maxTrade:50,summary:`Transaction retrieval: ${coverage}/${last} elapsed weeks; ${counts} acquired players; ${tradeCount} explicitly executed trades; ${ambiguous} ambiguous acceptances; ${invalid} invalid records; roster evidence ${rosterComplete?'complete':'incomplete'}. Contributions start the following week. Coverage is not independently reconciled; rankings remain provisional.`};
+}
+
+// Draft value proxy: compare retained drafted-player starter production with other picks in the same round.
+// A player stops earning draft credit after leaving his original team; no reacquisition credit.
+async function shDraftValue_(payloads,teams,tx){
+ const completed=payloads.filter(p=>p.scores).sort((a,b)=>a.week-b.week);
+ if(!tx.waiverReady||!completed.length)return new Map();
+ const d=await api_('draft');const picks=d.draft?.picks;
+ if(!Array.isArray(picks)||!picks.length||picks.some(x=>!x.completed||!x.round||!x.playerId||!x.teamId))return new Map();
+ const eligible=new Set(teams.map(t=>Number(t.id)));
+ const entries=picks.filter(x=>eligible.has(Number(x.teamId))).map(x=>({...x,points:0,retained:true}));
+ if(new Set(entries.map(x=>Number(x.playerId))).size!==entries.length)return new Map();
+ for(const p of completed){
+  // Exclude acquisition-week ambiguity: verify ownership from weekly snapshots.
+  const lookup=new Map(p.snapshots.flatMap(t=>t.players.map(x=>[`${t.id}:${x.id}`,x])));
+  for(const e of entries){if(!e.retained)continue;const x=lookup.get(`${e.teamId}:${e.playerId}`);if(!x){e.retained=false;continue;}if(x.starter)e.points+=x.points;}
+  for(const t of p.transactions.records)for(const x of t.items)if(x.type==='DROP'||x.type==='TRADE')for(const e of entries)if(Number(e.teamId)===x.from&&Number(e.playerId)===x.player)e.retained=false;
+ }
+ const output=new Map();for(const t of teams){const own=entries.filter(x=>Number(x.teamId)===Number(t.id));if(!own.length)return new Map();const values=own.map(e=>{const peers=entries.filter(x=>x.round===e.round);return peers.length>1?100*(peers.filter(x=>x.points<e.points).length+(peers.filter(x=>x.points===e.points).length-1)/2)/(peers.length-1):50;});output.set(Number(t.id),values.reduce((a,b)=>a+b,0)/values.length);}return output;
+}

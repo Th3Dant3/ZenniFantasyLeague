@@ -11,7 +11,7 @@
   <!-- Returning visitors: hide the intro loader before first paint so cached data shows instantly. -->
   <script>try{if(localStorage.getItem('ZENNI_FANTASY_LEAGUE_LAST_GOOD_V1')){document.documentElement.classList.add('has-warm-cache');}}catch(e){}</script>
   <style>html.has-warm-cache #leagueLoader{display:none!important}html.has-warm-cache body.is-loading{overflow:auto!important}</style>
-  <link rel="stylesheet" href="fantasy.css?v=20261128-season-honors-v1">
+  <link rel="stylesheet" href="fantasy.css?v=season-honors-v232">
 <link rel="stylesheet" href="connection-assist.css?v=1.8.2"><script defer src="connection-assist.js?v=1.8.2"></script></head>
 <body><noscript><p style="padding:24px;color:white;background:#07111f">JavaScript is required to connect to Zenni League.</p></noscript>
 
@@ -302,7 +302,7 @@
             <button type="button" class="wa-tab" id="awardsTab-records" data-awards-section="records" role="tab" aria-selected="false" aria-controls="awardsRecordsPanel"><svg class="wa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 19V10M10 19V5M15 19v-7M20 19V8"/></svg><span>Season Records</span></button>
           <button type="button" class="wa-tab" data-awards-section="season" role="tab" aria-selected="false" aria-controls="seasonHonorsPanel">Season Honors</button></div>
 
-          <div class="wa-section-panel" id="seasonHonorsPanel" data-awards-panel="season" hidden><div class="sh-head"><span class="section-kicker">REGULAR SEASON EXCELLENCE</span><h2>SEASON HONORS</h2><p>Three awards. Independent of playoff results.</p><button type="button" class="wa-tab" id="shRefresh">Refresh rankings</button><p id="shStatus" role="status"></p></div><div id="shCards" class="sh-grid"></div></div>
+          <div class="wa-section-panel" id="seasonHonorsPanel" data-awards-panel="season" hidden><div class="sh-head"><span class="section-kicker">REGULAR SEASON EXCELLENCE</span><h2>SEASON HONORS</h2><p>Three awards. Regular-season results and verified management contributions.</p><button type="button" class="wa-tab" id="shRefresh">Refresh rankings</button><p id="shStatus" role="status"></p></div><div id="shCards" class="sh-grid"></div></div>
           <div class="wa-section-panel" id="awardsPlayersPanel" data-awards-panel="players" role="tabpanel" aria-labelledby="awardsTab-players">
             <section class="feature-card top-stats-card top-performers-card awards-performers-card wa-leader-card">
               <div class="section-heading compact-heading performers-heading">
@@ -508,6 +508,6 @@
 
   <div class="live-toasts" id="liveToasts" aria-live="polite"></div>
 
-  <script src="fantasy.js?v=20261128-honors-v11"></script>
+  <script src="fantasy.js?v=season-honors-v232"></script>
 </body>
 </html>
