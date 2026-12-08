@@ -1,6 +1,9 @@
 const API_URL =
   'https://script.google.com/a/macros/zennioptical.com/s/AKfycbzKMV9Vy3fq2UQlT8Z5Ll67gsEieLE1EhrFQ13hnENcNzp2FOX-2lBv402tSvivKeriOg/exec';
 
+const R10C_BROWSER_SEASON = 2026; // Intentionally pinned until activation migration.
+const R10C_BROWSER_SCOPE = `1310132533:${R10C_BROWSER_SEASON}:`;
+
 const FantasyPerf = (() => {
   const navStart = performance.timeOrigin || Date.now();
   let seq = 0;
@@ -106,7 +109,7 @@ const CUSTOM_TEAM_SHORT_NAMES = Object.freeze({
  */
 
 const LOADER_MINIMUM_MS = 0; // No artificial minimum after data is ready.
-const LEAGUE_BROWSER_CACHE_KEY = 'ZENNI_FANTASY_LEAGUE_LAST_GOOD_V2';
+const LEAGUE_BROWSER_CACHE_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_LEAGUE_LAST_GOOD_V2';
 const LEAGUE_BROWSER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const LEAGUE_RETRY_DELAYS_MS = [1200, 2800];
 
@@ -246,7 +249,7 @@ const state = {
    already trusts (resolved matchups + weekly starters). No generated text.
    ========================================================= */
 
-const RECAP_CACHE_PREFIX = 'ZENNI_FANTASY_RECAP_V3_';   // bumped: recap data gained bench + high/low
+const RECAP_CACHE_PREFIX = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_RECAP_V3_';   // bumped: recap data gained bench + high/low
 const RECAP_LATEST_TTL_MS = 2 * 60 * 60 * 1000;
 const RECAP_OLD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RECAP_KICKOFF_REFRESH_MS = 10 * 60 * 1000;
@@ -613,7 +616,7 @@ async function loadWeekRecap_(week, force = false) {
 
 /* ---------- kickoff countdown ---------- */
 
-const KICKOFF_CACHE_KEY = 'ZENNI_FANTASY_KICKOFF_V1';
+const KICKOFF_CACHE_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_KICKOFF_V1';
 
 function saveKickoffCache_(ms) {
   try {
@@ -1307,8 +1310,8 @@ function renderApiFreshness_() {
    your week went.
    ========================================================= */
 
-const MY_TEAM_KEY = 'ZENNI_FANTASY_MY_TEAM_V1';
-const MY_TEAM_PROMPT_KEY = 'ZENNI_FANTASY_MY_TEAM_PROMPT_V1';
+const MY_TEAM_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_MY_TEAM_V1';
+const MY_TEAM_PROMPT_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_MY_TEAM_PROMPT_V1';
 const MY_TEAM_PROMPT_SNOOZE_MS = 45 * 24 * 60 * 60 * 1000;
 
 function getMyTeamId_() {
@@ -2084,11 +2087,11 @@ const API_RETRY_DELAYS_MS = Object.freeze({
   _default: []
 });
 
-const MATCHUPS_BROWSER_CACHE_PREFIX = 'ZENNI_FANTASY_MATCHUPS_V2_';
+const MATCHUPS_BROWSER_CACHE_PREFIX = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_MATCHUPS_V2_';
 const MATCHUPS_BROWSER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const DRAFT_BROWSER_CACHE_KEY = 'ZENNI_FANTASY_DRAFT_V1';
+const DRAFT_BROWSER_CACHE_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_DRAFT_V1';
 const DRAFT_BROWSER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const SEASON_POOL_CACHE_KEY = 'ZENNI_FANTASY_SEASON_POOL_V1';
+const SEASON_POOL_CACHE_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_SEASON_POOL_V1';
 const LOADER_SEEN_KEY = 'ZENNI_LOADER_SEEN_V1';
 
 const MATCHUPS_GRACE_MS = 750; // Phase 6: reveal league shell while scores arrive.
@@ -2147,6 +2150,7 @@ function apiRequestKey_(mode, params) {
  *  - identical requests already in flight are shared, not duplicated
  */
 function api_(mode, params = {}) {
+  params = {...params, runtimeSeason:R10C_BROWSER_SEASON};
   const key = apiRequestKey_(mode, params);
   if (apiInflight_.has(key)) {p6Perf_.shared++;p6RefreshDiagnostics_();return apiInflight_.get(key);}
   const started=performance.now();p6Perf_.requests++;p6Perf_.active++;p6RefreshDiagnostics_();
@@ -7778,7 +7782,7 @@ function renderStandingsPreview() {
 /* =========================================================
    STANDINGS V5: hero timeline, live insights, ESPN seeds, bracket, motion
    ========================================================= */
-const STANDINGS_BASELINE_KEY = 'ZENNI_FANTASY_STANDINGS_BASELINE_V1';
+const STANDINGS_BASELINE_KEY = R10C_BROWSER_SCOPE + 'ZENNI_FANTASY_STANDINGS_BASELINE_V1';
 
 // What is actually finished? Observed from ESPN's own W-L-T records, not assumed.
 // (ESPN's latestScoringPeriod flips to the NEXT week before kickoff, so it cannot be used for this.)
@@ -9225,7 +9229,7 @@ async function p5Sync_(manual=false){
  p5State.busy=true;p5State.lastAttempt=Date.now();if(button)button.disabled=true;if(note)note.textContent='Verifying all three ESPN championship rounds…';
  try{const rounds=new Map();let league=null;for(const w of periods){const d=await api_('matchups',{week:w,refresh:1});if(!d?.ok||Number(d.week)!==w||!Array.isArray(d.matchups)||Number(d.league?.id)!==Number(state.league.id)||Number(d.league?.season)!==Number(state.league.season)||JSON.stringify(p5Periods_(d.league))!==JSON.stringify(periods))throw Error('Incomplete or incompatible ESPN response');league=d.league;rounds.set(w,d.matchups);}
  const c=p5Verify_(league,rounds);p5State.champion=c;p5Render_();if(note)note.textContent=c?'All three championship rounds verified against ESPN.':'Championship pending: missing, conflicting or unsupported bracket evidence.';
- if(c&&['playoffs','battle'].includes(state.activeView)&&!document.hidden&&p4Motion_()){let shown=p5State.shown.has(c.key);try{shown=shown||localStorage.getItem('ZENNI_P5_CELEBRATED')===c.key;}catch(e){}if(!shown){p5State.shown.add(c.key);try{localStorage.setItem('ZENNI_P5_CELEBRATED',c.key);}catch(e){}p5Open_();}}
+ if(c&&['playoffs','battle'].includes(state.activeView)&&!document.hidden&&p4Motion_()){let shown=p5State.shown.has(c.key);try{shown=shown||localStorage.getItem(R10C_BROWSER_SCOPE+'ZENNI_P5_CELEBRATED')===c.key;}catch(e){}if(!shown){p5State.shown.add(c.key);try{localStorage.setItem(R10C_BROWSER_SCOPE+'ZENNI_P5_CELEBRATED',c.key);}catch(e){}p5Open_();}}
  }catch(e){p5State.champion=null;p5Render_();if(note)note.textContent='Verification unavailable; no champion declared from stale data. Retry when ESPN is available.';}finally{p5State.busy=false;if(button)button.disabled=false;}
 }
 function p5MaybeSync_(){const p=p5Periods_(state.league);if(p.length&&Number(state.league.currentWeek)>=p[2]&&Date.now()-p5State.lastAttempt>120000)p5Sync_();}
@@ -9350,3 +9354,9 @@ const p84dPrevious_=p8Render_;
 p8Render_=function(){p84dPrevious_();const host=document.getElementById('p8-content');if(!host?.querySelector('.p81-nav'))return;const panel=document.createElement('section');panel.className='p8-panel';panel.id='p84d-rivals';panel.dataset.p81Section='Rivalries';const first=host.querySelector('[data-p81-section="Rivalries"]');host.insertBefore(panel,first||null);p84dRender_();p81ShowSection_();};
 document.addEventListener('change',e=>{if(e.target.id==='p84d-a')p84dUI.a=e.target.value;else if(e.target.id==='p84d-b')p84dUI.b=e.target.value;else if(e.target.id==='p84d-filter')p84dUI.filter=e.target.value;else return;p84dRender_();});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-p84d-a]');if(b){p84dUI.a=b.dataset.p84dA;p84dUI.b=b.dataset.p84dB;p84dRender_();document.getElementById('p84d-rivals')?.scrollIntoView({block:'start'});}});
+
+/* Phase 9.3: read-only public announcements, independent of scoring startup. */
+(()=>{let busy=false;let timer=null;async function refresh(){if(busy||document.hidden)return;busy=true;try{const d=await api_('announcements');if(!d?.ok||!Array.isArray(d.announcements))return;const host=document.getElementById('overviewHero');if(!host)return;let panel=document.getElementById('o93-announcements');if(!panel){panel=document.createElement('section');panel.id='o93-announcements';panel.className='p8-panel';panel.style.margin='12px 0';host.after(panel);}panel.replaceChildren();const now=Date.now(),active=d.announcements.filter(a=>Date.parse(a.startsAt)<=now&&now<Date.parse(a.endsAt));panel.hidden=!active.length;for(const a of active){const item=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=a.title;p.textContent=a.message;p.style.whiteSpace='pre-wrap';item.dataset.expires=a.endsAt;item.append(h,p);panel.append(item);}}catch(e){/* Announcements must never block scores. */}finally{busy=false;}}function tick(){const p=document.getElementById('o93-announcements');if(p){for(const x of p.querySelectorAll('[data-expires]'))if(Date.parse(x.dataset.expires)<=Date.now())x.remove();p.hidden=!p.children.length;}}function boot(){setTimeout(refresh,1200);timer=setInterval(refresh,300000);setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh();}});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();
+
+/* Phase 9.4 — private portal launcher; authentication is enforced by Apps Script, not this link. */
+(()=>{function mount(){const bar=document.querySelector('.p7-toolbar');if(!bar||document.getElementById('p94-commissioner'))return;const a=document.createElement('a');a.id='p94-commissioner';a.className='p7-open';a.textContent='Commissioner ↗';a.href='https://script.google.com/a/macros/zennioptical.com/s/AKfycbzy-OXLzEavAwWnsdz_AwSLftknr5tpG5W20k2lMuzTwZlQit4qUmmk1k9DNBjFD9nM/exec';a.target='_blank';a.rel='noopener noreferrer';a.style.textDecoration='none';a.setAttribute('aria-label','Open private Commissioner Center in a new tab');bar.append(a);}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();})();
