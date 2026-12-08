@@ -9,9 +9,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Returning visitors: hide the intro loader before first paint so cached data shows instantly. -->
-  <script>try{if(localStorage.getItem('ZENNI_FANTASY_LEAGUE_LAST_GOOD_V1')){document.documentElement.classList.add('has-warm-cache');}}catch(e){}</script>
+  <script>try{if(localStorage.getItem('ZENNI_FANTASY_LEAGUE_LAST_GOOD_V2')){document.documentElement.classList.add('has-warm-cache');}}catch(e){}</script>
   <style>html.has-warm-cache #leagueLoader{display:none!important}html.has-warm-cache body.is-loading{overflow:auto!important}</style>
-  <link rel="stylesheet" href="fantasy.css?v=season-honors-v232">
+  <script>try{var p7saved=localStorage.getItem('ZENNI_FANTASY_APPEARANCE_V1');if(['original','broadcast','championship','future','arcade','ice'].includes(p7saved))document.documentElement.dataset.p7Theme=p7saved;}catch(e){}</script>
+  <link rel="stylesheet" href="fantasy.css?v=phase81-legacy-v1">
 <link rel="stylesheet" href="connection-assist.css?v=1.8.2"><script defer src="connection-assist.js?v=1.8.2"></script></head>
 <body><noscript><p style="padding:24px;color:white;background:#07111f">JavaScript is required to connect to Zenni League.</p></noscript>
 
@@ -89,6 +90,8 @@
         <button class="nav-tab" type="button" data-tab="awards">Awards Center</button>
         <button class="nav-tab" type="button" data-tab="standings">Standings</button>
         <button class="nav-tab" type="button" data-tab="teams">Teams</button>
+        <button class="nav-tab" type="button" data-tab="playoffs">Playoffs</button>
+        <button class="nav-tab" type="button" data-tab="legacy">Legacy</button>
         <button class="nav-tab draft-nav" type="button" data-tab="draft">Draft Day</button>
       </nav>
 
@@ -106,6 +109,8 @@
       <button class="mobile-tab" type="button" data-tab="awards">Awards</button>
       <button class="mobile-tab" type="button" data-tab="standings">Standings</button>
       <button class="mobile-tab" type="button" data-tab="teams">Teams</button>
+      <button class="mobile-tab" type="button" data-tab="playoffs">Playoffs</button>
+      <button class="mobile-tab" type="button" data-tab="legacy">Legacy</button>
       <button class="mobile-tab draft-nav" type="button" data-tab="draft">Draft</button>
     </div>
 
@@ -114,6 +119,7 @@
       <button type="button" data-stale-retry>Try now</button>
     </div>
 
+    <div class="p7-toolbar"><small id="p7-current">Original Zenni</small><button class="p7-open" id="p7-open" type="button" aria-haspopup="dialog">◈ Appearance</button></div>
     <main id="top">
       <section class="view-panel is-active" data-view="overview">
         <section class="overview-command-layout overview-command-v2">
@@ -249,6 +255,7 @@
           </div>
         </section>
 
+        <section id="p4-console" class="p4-console" hidden aria-label="Postseason controls"><div><span class="section-kicker">ZENNI CUP · ROAD TO GLORY</span><strong id="p4-round">Postseason</strong><small id="p4-stakes"></small></div><div class="p4-controls"><button type="button" id="p4-replay">Replay intro</button><button type="button" id="p4-motion" aria-pressed="true">Animation on</button><button type="button" id="p4-sound" aria-pressed="false">Sound off</button><button type="button" data-tab-open="playoffs">Playoff Central →</button></div><div id="p4-event" role="status" aria-live="polite"></div></section>
         <section class="motw-arena" id="battleFeatured">
           <div class="arena-loading skeleton-block"></div>
         </section>
@@ -393,6 +400,13 @@
         </section>
       </section>
 
+      <section class="view-panel pc-page" data-view="playoffs">
+        <header class="pc-hero"><span class="section-kicker">ROAD TO THE CHAMPIONSHIP</span><div class="pc-hero-art" aria-hidden="true"><span>★</span><b>ZENNI CUP</b><strong>2026</strong><small>CHAMPIONSHIP</small></div><h2>PLAYOFF <em>CENTRAL</em></h2><p id="pc-summary">Waiting for ESPN standings…</p><button class="hero-battle-cta" type="button" data-tab-open="standings">League standings →</button></header>
+        <section id="p5-center" class="p5-center" aria-label="Championship celebration"><div class="p5-kicker">ZENNI CUP · CHAMPIONSHIP CENTER</div><h3 id="p5-heading">The crown awaits</h3><div id="p5-banner" aria-live="polite">No verified champion yet.</div><div class="p5-actions"><button type="button" id="p5-preview" class="pc-button">Preview coronation</button><button type="button" id="p5-sync" class="pc-button">Verify championship ↻</button><button type="button" id="p5-replay" class="pc-button" hidden>Replay champion celebration</button></div><small id="p5-note" role="status">Preview is a simulation.</small></section><div id="pc-metrics" class="pc-metrics"></div>
+        <section class="pc-panel"><div class="pc-heading"><div><span class="section-kicker">Championship picture</span><h3>Road to the belt</h3></div><span id="pc-seed-source"></span></div><div id="pc-bracket"></div><section id="p4-official" class="p4-official" aria-label="Official postseason progress"></section></section>
+        <section class="pc-panel"><div class="pc-heading"><div><span class="section-kicker">ESPN schedule</span><h3>Postseason matchups</h3></div><button type="button" id="pc-refresh" class="pc-button">Refresh ↻</button></div><div id="pc-rounds" class="pc-rounds"></div><div id="pc-games" aria-live="polite"></div></section>
+        <section class="pc-panel"><div class="pc-heading"><div><span class="section-kicker">Qualification tracker</span><h3>Playoff field &amp; bubble</h3></div><a href="fantasy-lab/index.html" class="pc-button">Intelligence Lab →</a></div><div id="pc-field"></div></section>
+      </section>
       <section class="view-panel" data-view="teams">
         <section class="section-block teams-view">
           <div class="section-heading">
@@ -411,6 +425,11 @@
         </section>
       </section>
 
+      <section class="view-panel p8-page" data-view="legacy">
+        <header class="p8-hero"><span class="section-kicker">ZENNI LEAGUE · LEGACY CENTER</span><h2>HALL OF <em>FAME</em></h2><p>Champions. Legends. Records. Legacy.</p><span class="p8-emblem" aria-hidden="true">♛</span></header>
+        <div class="p8-toolbar"><label for="p8-season">Season</label><select id="p8-season" disabled></select><button type="button" class="pc-button" id="p8-refresh">Refresh history ↻</button><span id="p8-status" role="status">Open Legacy to load records.</span></div>
+        <div id="p8-content" aria-live="polite"></div>
+      </section>
       <section class="view-panel draft-view" data-view="draft">
         <section class="draft-night-shell">
           <header class="draft-night-hero">
@@ -475,6 +494,7 @@
       </section>
     </main>
 
+    <details id="p6-diagnostics" class="p6-diagnostics"><summary>Performance &amp; API diagnostics <span>Phase 6.0</span></summary><p>Measured on this browser visit. Request timings include retry delays; shared requests are not counted twice. Score verification rules are unchanged.</p><div id="p6-metrics" class="p6-metrics"></div><button id="p6-update" type="button" class="pc-button">Update measurements</button></details>
     <footer>
       <span>Zenni League 2026</span>
       <button type="button" class="footer-link" data-mine-pick>★ My team</button>
@@ -506,8 +526,11 @@
     <div id="teamModalContent"></div>
   </dialog>
 
+  <dialog id="p4-intro" class="p4-intro" aria-labelledby="p4-intro-title"><div class="p4-light" aria-hidden="true"></div><div class="p4-light second" aria-hidden="true"></div><div class="p4-sparks" aria-hidden="true"></div><div class="p4-intro-content"><span class="section-kicker">ZENNI LEAGUE · 2026</span><h2 id="p4-intro-title">ROAD TO <em>GLORY</em></h2><div class="pc-belt" aria-hidden="true"><span>★</span><b>CHAMPION</b><small>ZENNI CUP</small></div><p id="p4-intro-round">POSTSEASON</p><button type="button" id="p4-skip" autofocus>Enter Battle Center →</button></div></dialog>
+  <dialog id="p5-dialog" class="p5-dialog" aria-labelledby="p5-title"><div class="p5-fireworks" aria-hidden="true"></div><div class="p5-ceremony"><div id="p5-mode" class="p5-kicker"></div><div class="p5-crown" aria-hidden="true">♛</div><div class="p5-belt" aria-hidden="true"><span>★</span><strong>ZENNI CUP</strong><small>CHAMPION</small></div><img id="p5-logo" alt="" hidden><h2 id="p5-title"></h2><p id="p5-score"></p><p id="p5-achievements"></p><button type="button" id="p5-close" class="pc-button" autofocus>Return to dashboard</button></div></dialog>
   <div class="live-toasts" id="liveToasts" aria-live="polite"></div>
 
-  <script src="fantasy.js?v=season-honors-v232"></script>
+  <dialog class="p7-dialog" id="p7-dialog" aria-labelledby="p7-title"><div class="p7-heading"><div><span class="section-kicker">PHASE 7.0 · PERSONALIZATION</span><h2 id="p7-title">Appearance Center</h2></div><button type="button" id="p7-close" aria-label="Close appearance">✕</button></div><p>Choose a theme. Changes apply instantly to this dashboard and are saved on this browser. Scores, team logos and championship ceremonies remain unchanged.</p><div class="p7-grid"><button type="button" class="p7-option" data-p7-choice="original" aria-pressed="true"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#07111f;--sample-panel:#14273d;--sample-accent:#f5b728;--sample-radius:12px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>Original Zenni</strong><small>Classic black and gold</small></button><button type="button" class="p7-option" data-p7-choice="broadcast" aria-pressed="false"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#15151a;--sample-panel:#292b32;--sample-accent:#f04450;--sample-radius:3px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>ESPN Broadcast</strong><small>Sharp red broadcast graphics</small></button><button type="button" class="p7-option" data-p7-choice="championship" aria-pressed="false"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#17140f;--sample-panel:#302719;--sample-accent:#e7b74e;--sample-radius:12px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>Championship Gold</strong><small>Warm metallic gold, premium panels</small></button><button type="button" class="p7-option" data-p7-choice="future" aria-pressed="false"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#06141c;--sample-panel:#0d2936;--sample-accent:#35d9eb;--sample-radius:4px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>Future Arena</strong><small>Cyan technical grid and angular panels</small></button><button type="button" class="p7-option" data-p7-choice="arcade" aria-pressed="false"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#1a1028;--sample-panel:#332044;--sample-accent:#e36df0;--sample-radius:0px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>Retro Arcade</strong><small>Purple neon and pixel-style edges</small></button><button type="button" class="p7-option" data-p7-choice="ice" aria-pressed="false"><span class="p7-sample" aria-hidden="true" style="--sample-bg:#101e2d;--sample-panel:#22394d;--sample-accent:#8bd5ff;--sample-radius:12px"><b>ZENNI LEAGUE</b><i></i><i></i><em>VS</em></span><strong>Ice Stadium</strong><small>Glacial blue and silver, rounded panels</small></button></div><div class="p7-actions"><button type="button" id="p7-reset">Restore original</button><span id="p7-status" role="status"></span><button type="button" id="p7-done">Done</button></div></dialog>
+  <script src="fantasy.js?v=phase81-legacy-v1"></script>
 </body>
 </html>

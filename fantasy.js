@@ -105,8 +105,8 @@ const CUSTOM_TEAM_SHORT_NAMES = Object.freeze({
  * Add future rivalries, rematches, playoff revenge games, etc. here.
  */
 
-const LOADER_MINIMUM_MS = 1100;
-const LEAGUE_BROWSER_CACHE_KEY = 'ZENNI_FANTASY_LEAGUE_LAST_GOOD_V1';
+const LOADER_MINIMUM_MS = 0; // No artificial minimum after data is ready.
+const LEAGUE_BROWSER_CACHE_KEY = 'ZENNI_FANTASY_LEAGUE_LAST_GOOD_V2';
 const LEAGUE_BROWSER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const LEAGUE_RETRY_DELAYS_MS = [1200, 2800];
 
@@ -246,7 +246,7 @@ const state = {
    already trusts (resolved matchups + weekly starters). No generated text.
    ========================================================= */
 
-const RECAP_CACHE_PREFIX = 'ZENNI_FANTASY_RECAP_V2_';   // bumped: recap data gained bench + high/low
+const RECAP_CACHE_PREFIX = 'ZENNI_FANTASY_RECAP_V3_';   // bumped: recap data gained bench + high/low
 const RECAP_LATEST_TTL_MS = 2 * 60 * 60 * 1000;
 const RECAP_OLD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RECAP_KICKOFF_REFRESH_MS = 10 * 60 * 1000;
@@ -1042,6 +1042,7 @@ function collectMotionHosts_() {
 }
 
 function applyMatchupMotion_(matchups, week) {
+  if(p4IsPost_(week)) { if(!p4Motion_()) return; matchups=(matchups||[]).filter(m=>p4Score_(m.homeScore)&&p4Score_(m.awayScore)&&(['LIVE','IN_PROGRESS'].includes(effectiveMatchupStatus_(m))||p4Final_(m))); }
   const list = Array.isArray(matchups) ? matchups : [];
   if (!list.length) return;
 
@@ -1116,6 +1117,7 @@ function applyMatchupMotion_(matchups, week) {
 /* ---------- FantasyCast: win chance + team score ---------- */
 
 function applyCastMotion_(container, match, week, snapshot) {
+  if(p4IsPost_(week)&&(!p4Motion_()||Number(week)!==Number(state.league?.currentWeek)))return;
   const key = battleMatchupKey_(match, week);
   const now = Date.now();
   const previous = state.castMemory.get(key);
@@ -1160,6 +1162,7 @@ function applyCastMotion_(container, match, week, snapshot) {
 /* ---------- FantasyCast: scoring toasts (one at a time) ---------- */
 
 function detectCastPlays_(week, match, homeRoster, awayRoster) {
+  if(p4IsPost_(week)&&(!p4Motion_()||Number(week)!==Number(state.league?.currentWeek)))return;
   const now = Date.now();
   const events = [];
 
@@ -2081,14 +2084,14 @@ const API_RETRY_DELAYS_MS = Object.freeze({
   _default: []
 });
 
-const MATCHUPS_BROWSER_CACHE_PREFIX = 'ZENNI_FANTASY_MATCHUPS_V1_';
+const MATCHUPS_BROWSER_CACHE_PREFIX = 'ZENNI_FANTASY_MATCHUPS_V2_';
 const MATCHUPS_BROWSER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const DRAFT_BROWSER_CACHE_KEY = 'ZENNI_FANTASY_DRAFT_V1';
 const DRAFT_BROWSER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const SEASON_POOL_CACHE_KEY = 'ZENNI_FANTASY_SEASON_POOL_V1';
 const LOADER_SEEN_KEY = 'ZENNI_LOADER_SEEN_V1';
 
-const MATCHUPS_GRACE_MS = 3000;
+const MATCHUPS_GRACE_MS = 750; // Phase 6: reveal league shell while scores arrive.
 const SEASON_BOARD_DELAY_MS = 800;
 const SEASON_BOARD_CONCURRENCY = 2;
 
@@ -2099,6 +2102,21 @@ const POLL_STALE_RETRY_MS = 20 * 1000;
 const REVALIDATE_RETRY_DELAYS_MS = [15000, 45000, 120000];
 
 const apiInflight_ = new Map();
+// Phase 6 diagnostics are local to this page visit; no new network endpoint.
+const p6Perf_ = { requests:0, shared:0, successes:0, failures:0, active:0, lastMs:null, totalMs:0, readyMs:null, skipped:0, lastLeagueAt:0, leagueBusy:null, scoreBusy:null, pollBusy:false, lastRenderMs:null, galleryDirty:true };
+const P6_LEAGUE_REFRESH_MS = 300000;
+function p6RenderDiagnostics_() {
+  const el=document.getElementById('p6-metrics'); if(!el)return;
+  const ms=v=>v==null?'—':`${Math.round(v).toLocaleString()} ms`;
+  const items=[['Time to ready',ms(p6Perf_.readyMs)],['Last score render',ms(p6Perf_.lastRenderMs)],['API requests',String(p6Perf_.requests)],['Shared requests',String(p6Perf_.shared)],['Successful requests',String(p6Perf_.successes)],['Failed requests',String(p6Perf_.failures)],['In flight',String(p6Perf_.active)],['Mean successful request',ms(p6Perf_.successes?p6Perf_.totalMs/p6Perf_.successes:null)],['Unchanged redraws avoided',String(p6Perf_.skipped)],['League last refreshed',p6Perf_.lastLeagueAt?new Date(p6Perf_.lastLeagueAt).toLocaleTimeString():'Not yet verified'],['Score state',state.scoresStale?'Delayed':state.matchupsResolved?'Resolved':'Awaiting verification']];
+  el.replaceChildren(...items.map(([label,value])=>{const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=value;row.append(a,b);return row;}));
+}
+function p6SameMatchups_(a,b) {return Array.isArray(a)&&Array.isArray(b)&&a.length>0&&a.length===b.length&&JSON.stringify(a)===JSON.stringify(b);}
+function p6CanSkipScoreRender_(old,next,wasResolved,wasStale,view) {
+  return wasResolved&&!wasStale&&!['battle','grades','playoffs'].includes(view)&&p6SameMatchups_(old,next)&&next.every(m=>['FINAL','SCHEDULED'].includes(effectiveMatchupStatus_(m)));
+}
+function p6RefreshDiagnostics_(){if(document.getElementById('p6-diagnostics')?.open)p6RenderDiagnostics_();}
+
 
 function setLoaderNote_(text) {
   loaderState.note = text;
@@ -2130,11 +2148,13 @@ function apiRequestKey_(mode, params) {
  */
 function api_(mode, params = {}) {
   const key = apiRequestKey_(mode, params);
-  if (apiInflight_.has(key)) return apiInflight_.get(key);
+  if (apiInflight_.has(key)) {p6Perf_.shared++;p6RefreshDiagnostics_();return apiInflight_.get(key);}
+  const started=performance.now();p6Perf_.requests++;p6Perf_.active++;p6RefreshDiagnostics_();
 
   const delays = API_RETRY_DELAYS_MS[mode] || API_RETRY_DELAYS_MS._default;
   const promise = jsonpWithRetry_(mode, params, delays)
-    .finally(() => apiInflight_.delete(key));
+    .then(data=>{p6Perf_.successes++;p6Perf_.lastMs=performance.now()-started;p6Perf_.totalMs+=p6Perf_.lastMs;return data;},error=>{p6Perf_.failures++;throw error;})
+    .finally(() => {apiInflight_.delete(key);p6Perf_.active--;p6RefreshDiagnostics_();});
 
   apiInflight_.set(key, promise);
   return promise;
@@ -2315,17 +2335,19 @@ async function runScorePoll_() {
   state.scoreSyncTimer = null;
   if (!state.pollingEnabled || document.hidden) return;
 
-  await refreshCurrentWeekMatchups_(true);
-
-  if (state.activeView === 'battle' && state.battleCastOpen) {
-    loadBattleFantasyCast_(true);
-  }
-
-  scheduleNextScorePoll_();
+  if(p6Perf_.pollBusy)return;
+  p6Perf_.pollBusy=true;
+  try {
+    if(Date.now()-Math.max(p6Perf_.lastLeagueAt,p6Perf_.lastLeagueAttemptAt||0)>=P6_LEAGUE_REFRESH_MS) {
+      await refreshLeagueInBackground_();
+    } else await refreshCurrentWeekMatchups_(true);
+    if (!document.hidden && state.activeView === 'battle' && state.battleCastOpen) loadBattleFantasyCast_(true);
+  } finally {p6Perf_.pollBusy=false;scheduleNextScorePoll_();}
 }
 
 function onVisibilityChange_() {
   if (document.hidden) {
+    stopBattleFightLoop_();
     if (state.scoreSyncTimer) {
       window.clearTimeout(state.scoreSyncTimer);
       state.scoreSyncTimer = null;
@@ -2333,8 +2355,9 @@ function onVisibilityChange_() {
     return;
   }
 
+  if(state.activeView==='battle')startBattleFightLoop_();
   if (state.leagueDegraded) {
-    refreshLeagueInBackground_();
+    refreshLeagueInBackground_().finally(scheduleNextScorePoll_);
     return;
   }
 
@@ -2378,6 +2401,7 @@ async function init() {
       await initFromNetwork_();
     }
 
+    p6Perf_.readyMs=FantasyPerf.nowFromNav();p6RefreshDiagnostics_();
     audit.end({
       success: true,
       teams: state.teams.length,
@@ -2466,6 +2490,7 @@ async function initFromNetwork_() {
   }
 
   saveLeagueBrowserCache_(data);
+  p6Perf_.lastLeagueAt=Date.now();
   state.lastSyncAt = Date.now();
   setLoaderTarget(58);
 
@@ -2496,8 +2521,9 @@ async function initFromNetwork_() {
 
   await finishLeagueLoader(true);
 
+  const p6LateBaseline=state.lastScoreRefreshAt;
   matchupsPromise.then(late => {
-    if (!late || late === early) return;
+    if (!late || late === early || state.lastScoreRefreshAt!==p6LateBaseline) return;
 
     if (applyMatchupsPayload_(late)) {
       setApiStatus(true, 'ESPN Connected');
@@ -2608,7 +2634,15 @@ function loadLeagueBrowserCache_() {
  * Background revalidation after a warm start (or after a failed one).
  * League + matchups load in parallel; failures keep the cached page.
  */
-async function refreshLeagueInBackground_() {
+function refreshLeagueInBackground_() {
+  if(p6Perf_.leagueBusy)return p6Perf_.leagueBusy;
+  // Avoid overlapping score and league hydration operations.
+  const pending=p6Perf_.scoreBusy;
+  p6Perf_.leagueBusy=(async()=>{if(pending)await pending;return p6RefreshLeagueImpl_();})().finally(()=>{p6Perf_.leagueBusy=null;p6RefreshDiagnostics_();});
+  return p6Perf_.leagueBusy;
+}
+async function p6RefreshLeagueImpl_() {
+  p6Perf_.lastLeagueAttemptAt=Date.now();
   const audit = FantasyPerf.start('BACKGROUND league revalidate');
 
   try {
@@ -2630,8 +2664,12 @@ async function refreshLeagueInBackground_() {
     }
 
     saveLeagueBrowserCache_(fresh);
+    p6Perf_.lastLeagueAt=Date.now();
     state.lastSyncAt = Date.now();
+    const selectedBefore=Number(state.selectedWeek), oldCurrent=Number(state.league?.currentWeek||0);
+    const keepSelected=selectedBefore!==oldCurrent&&state.weekCache.has(selectedBefore)&&state.weekCache.get(selectedBefore).length;
     hydrateState(fresh, { source: 'live' });
+    if(keepSelected)state.selectedWeek=selectedBefore;
 
     const early = await Promise.race([
       matchupsPromise,
@@ -2656,8 +2694,9 @@ async function refreshLeagueInBackground_() {
 
     setApiStatus(true, applied ? 'ESPN Connected' : 'Connected · Scores updating');
 
+    const p6LateBaseline=state.lastScoreRefreshAt;
     matchupsPromise.then(late => {
-      if (!late || late === early) return;
+      if (!late || late === early || state.lastScoreRefreshAt!==p6LateBaseline) return;
 
       if (applyMatchupsPayload_(late)) {
         setApiStatus(true, 'ESPN Connected');
@@ -2901,7 +2940,7 @@ function bindUi() {
   }
 
   if (!state.freshnessTimer) {
-    state.freshnessTimer = window.setInterval(renderApiFreshness_, 30000);
+    state.freshnessTimer = window.setInterval(()=>{if(!document.hidden){renderApiFreshness_();p6RefreshDiagnostics_();}}, 30000);
   }
 
   const recapOpen = document.getElementById('recapOpen');
@@ -2983,7 +3022,7 @@ function bindUi() {
 }
 
 function switchView(view) {
-  const nextView = ['overview', 'battle', 'grades', 'awards', 'standings', 'teams', 'draft'].includes(view)
+  const nextView = ['overview', 'battle', 'grades', 'awards', 'standings', 'teams', 'draft', 'playoffs', 'legacy'].includes(view)
     ? view
     : 'overview';
 
@@ -3001,10 +3040,15 @@ function switchView(view) {
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
+  if(nextView==='teams'&&p6Perf_.galleryDirty){renderTeamGallery();p6Perf_.galleryDirty=false;applyMyTeamHighlights_();}
   if (nextView === 'awards') {
     setAwardsSection_(state.awardsSection || 'players');
     renderWeeklyAwards_(state.awardsWeek || getDefaultAwardsWeek_());
   }
+
+  if (nextView === 'legacy') p8Load_();
+
+  if (nextView === 'playoffs') { renderPlayoffCentral_(); pcLoadRound_(); p4SyncAll_(); p5MaybeSync_(); }
 
   if (nextView === 'standings') {
     onStandingsShown_();
@@ -3018,12 +3062,15 @@ function switchView(view) {
     animateBattleEntrance();
 
     window.setTimeout(() => {
+      if(state.activeView!=='battle'||document.hidden)return;
       startBattleFightLoop_();
       loadBattleFantasyCast_();
     }, 850);
 
     battleScheduleBoardLoad_();
+    p4MaybeIntro_();
   } else {
+    p4CloseIntro_();
     stopBattleFightLoop_();
     stopBattleFantasyCastPolling_();
   }
@@ -3395,8 +3442,10 @@ function setText(id, value) {
 function renderAll(options = {}) {
   renderChampionSpotlight();
   renderStandings();
+  if (state.activeView === 'playoffs') renderPlayoffCentral_();
   renderStandingsPreview();
-  renderTeamGallery();
+  p6Perf_.galleryDirty=true;
+  if(state.activeView==='teams'){renderTeamGallery();p6Perf_.galleryDirty=false;}
   renderGlanceRibbon();
 
   // A background refresh must not yank the user back to a different week.
@@ -3411,10 +3460,13 @@ function renderAll(options = {}) {
   // loads when someone is actually looking at it.
   if (state.activeView === 'awards') scheduleSeasonBoard_();
 
-  renderWeek(state.currentMatchups, state.selectedWeek);
+  const selected=Number(state.selectedWeek), current=Number(state.league?.currentWeek);
+  renderWeek(selected===current?state.currentMatchups:(state.weekCache.get(selected)||[]),selected);
+  if(selected!==current)renderMyTeamStrip_();
 }
 
 function renderWeek(matchups, week) {
+  const p6RenderStart=performance.now();
   state.selectedWeek = Number(week);
   syncWeekLabels(week);
   if (Number(week) === Number(state.league && state.league.currentWeek)) updateOverviewWeekStatus_();
@@ -3438,6 +3490,7 @@ function renderWeek(matchups, week) {
   if (Number(week) === Number(state.league && state.league.currentWeek)) {
     syncRecapState_();
   }
+  p6Perf_.lastRenderMs=performance.now()-p6RenderStart;p6RefreshDiagnostics_();
 }
 
 function syncWeekLabels(week) {
@@ -4923,7 +4976,7 @@ async function renderWeeklyTeamGrades(matchups = state.currentMatchups, week = s
         ? battleStarterStatusSummary_(homeSnapshot.roster, awaySnapshot.roster)
         : { complete: String(match.status || '').toUpperCase() === 'COMPLETED' };
 
-      const isComplete = Boolean(starterSummary.complete) || ['COMPLETED', 'FINAL', 'POST'].includes(String(match.status || '').toUpperCase());
+      const isComplete = String(match.status || '').toUpperCase() === 'FINAL' && !(Number(match.homeScore) === 0 && Number(match.awayScore) === 0) && match.homeScore != null && match.awayScore != null;
       if (isComplete) completeCount += 1;
 
       reports.push(buildTeamGradeReport_(match, 'home', homeSnapshot, awaySnapshot, isComplete, weeklyRank, allScores.length));
@@ -5247,7 +5300,7 @@ function renderGradesPresentation_() {
 
 async function changeWeek(delta) {
   const min = 1;
-  const max = Number(state.league.regularSeasonWeeks || 14);
+  const max = Math.max(Number(state.league.regularSeasonWeeks || 14), Number(state.league.currentWeek || 1), ...p4Periods_());
   const next = Math.min(max, Math.max(min, state.selectedWeek + delta));
 
   if (next === state.selectedWeek) return;
@@ -5278,7 +5331,7 @@ async function getWeekMatchups(week) {
   const targetWeek = Number(week);
   const currentWeek = Number(state.league && state.league.currentWeek || state.selectedWeek || 1);
 
-  if (targetWeek !== currentWeek && state.weekCache.has(targetWeek)) {
+  if (targetWeek < currentWeek && state.weekCache.has(targetWeek) && state.weekCache.get(targetWeek).length && state.weekCache.get(targetWeek).every(m=>m.status==='FINAL')) {
     return state.weekCache.get(targetWeek);
   }
 
@@ -5293,13 +5346,21 @@ async function getWeekMatchups(week) {
   return matchups;
 }
 
-async function refreshCurrentWeekMatchups_(render = true) {
+function refreshCurrentWeekMatchups_(render = true) {
+  if(p6Perf_.leagueBusy)return p6Perf_.leagueBusy.then(()=>refreshCurrentWeekMatchups_(render));
+  if(p6Perf_.scoreBusy)return p6Perf_.scoreBusy;
+  p6Perf_.scoreBusy=p6RefreshScoresImpl_(render).finally(()=>{p6Perf_.scoreBusy=null;p6RefreshDiagnostics_();});
+  return p6Perf_.scoreBusy;
+}
+async function p6RefreshScoresImpl_(render = true) {
   const currentWeek = Number(state.league && state.league.currentWeek || state.selectedWeek || 1);
 
   try {
     const data = await api_('matchups', { week: currentWeek });
     const matchups = Array.isArray(data.matchups) ? data.matchups : [];
-
+    if(Number(state.league?.currentWeek)!==currentWeek)return state.currentMatchups||[];
+    if(!matchups.length||Number(data.week)!==currentWeek)throw Error('Current matchup response is empty or for another week');
+    const skip=p6CanSkipScoreRender_(state.currentMatchups,matchups,state.matchupsResolved,state.scoresStale,state.activeView);
     state.lastScoreRefreshAt = Date.now();
     state.lastSyncAt = Date.now();
 
@@ -5310,13 +5371,12 @@ async function refreshCurrentWeekMatchups_(render = true) {
       state.weekCache.set(currentWeek, matchups);
       saveMatchupsBrowserCache_(currentWeek, matchups);
 
-      if (state.scoresStale || state.leagueDegraded === false) {
-        setApiStatus(true, 'ESPN Connected');
-      }
       state.scoresStale = false;
+      if (!state.leagueDegraded) setApiStatus(true, 'ESPN Connected');
+      else renderApiFreshness_();
 
       if (render && Number(state.selectedWeek) === currentWeek) {
-        renderWeek(matchups, currentWeek);
+        if(skip){p6Perf_.skipped++;syncRecapState_();}else renderWeek(matchups,currentWeek);
       }
     }
 
@@ -5366,7 +5426,7 @@ function matchupStatusLabel_(match) {
 
 function overviewScoreLabel_(score, status) {
   const normalized = String(status || '').toUpperCase();
-  if (normalized === 'SCHEDULED' || normalized === 'PRE' || normalized === 'UPCOMING' || normalized === 'NOT_STARTED') {
+  if (normalized === 'PENDING' || normalized === 'SCHEDULED' || normalized === 'PRE' || normalized === 'UPCOMING' || normalized === 'NOT_STARTED') {
     return '—';
   }
   return number2(score);
@@ -5439,6 +5499,8 @@ function matchupRowMarkup(team, score) {
 }
 
 function renderBattleCenter(matchups, week) {
+  p4Observe_(matchups, week);
+  if(Number(week)===p5Periods_(state.league).at(-1)&&matchups.some(m=>p4Tier_(m)==='championship'&&p4Winner_(m))) p5MaybeSync_();
   const featuredContainer = document.getElementById('battleFeatured');
   const grid = document.getElementById('battleGrid');
 
@@ -5458,7 +5520,8 @@ function renderBattleCenter(matchups, week) {
     return;
   }
 
-  const featured = chooseFeaturedMatchup(matchups, week);
+  const championship = p4IsPost_(week) ? matchups.filter(m=>p4Tier_(m)==="championship") : [];
+  const featured = chooseFeaturedMatchup(championship.length ? championship : matchups, week);
   const validKeys = new Set(matchups.map(match => battleMatchupKey_(match, week)));
   const featuredKey = battleMatchupKey_(featured, week);
 
@@ -5473,7 +5536,7 @@ function renderBattleCenter(matchups, week) {
 
   // The list shows every matchup, Match of the Week first.
   const ordered = [featured].concat(matchups.filter(match => match !== featured));
-  const featuredStory = getMatchupStory(featured, week);
+  const featuredStory = p4Story_(featured, week) || getMatchupStory(featured, week);
 
   // A score poll calls this every 1-5 minutes with the same teams and only new
   // numbers. Rebuilding the DOM for that destroys the stage, kills the fight
@@ -5617,6 +5680,7 @@ function battleLeaderSide_(match) {
 
 function battleMatchStatusText_(match) {
   const status = effectiveMatchupStatus_(match);
+  if (status === 'PENDING' || (p4IsPost_(match.week) && status === 'FINAL' && !p4Final_(match))) return 'PENDING VERIFICATION';
   if (status === 'FINAL') return 'FINAL';
   if (status === 'LIVE' || status === 'IN_PROGRESS') return 'IN PROGRESS';
   return 'SCHEDULED';
@@ -5630,14 +5694,14 @@ function battleSyncAll_(featuredContainer, grid, matchups, featuredKey, week) {
 
   const stage = featuredContainer && featuredContainer.querySelector('.motw-stage');
   const featured = list.find(match => battleMatchupKey_(match, week) === featuredKey);
-  if (stage && featured) battleSyncSpotlight_(stage, featured);
+  if (stage && featured) { battleSyncSpotlight_(stage, featured); p4Decorate_(stage,featured,week); }
 
   const tags = battleRowTags_(list, week, featuredKey);
 
   grid.querySelectorAll('.bc-row').forEach(row => {
     const match = byKey.get(row.dataset.matchupKey);
     if (!match) return;
-    battleSyncRow_(row, match, tags.get(row.dataset.matchupKey) || []);
+    battleSyncRow_(row, match, tags.get(row.dataset.matchupKey) || []); p4Decorate_(row,match,week);
   });
 }
 
@@ -5675,7 +5739,7 @@ function battleSyncSpotlight_(stage, match) {
   box.innerHTML = `
     <div class="row">
       <span><b>${insight.chance.home}%</b> ${escapeHtml(battleShortName_(homeTeam))}</span>
-      <span>chance to win</span>
+      <span>estimated win chance</span>
       <span><b>${insight.chance.away}%</b> ${escapeHtml(battleShortName_(awayTeam))}</span>
     </div>
     <div class="bc-wb"><i class="a" style="width:${insight.chance.home}%"></i><i class="b" style="width:${insight.chance.away}%"></i></div>
@@ -5766,6 +5830,7 @@ function battleRowTags_(matchups, week, featuredKey) {
   }
 
   matchups.forEach(match => {
+    if(p4IsPost_(week)) { const tier=p4Tier_(match); add(match,tier==='championship'?'gold':'blue',tier==='championship'?'Championship bracket':tier==='consolation'?'Consolation':'Bracket unconfirmed'); if(p4Final_(match)&&tier==='championship') add(match,'gold','ESPN result confirmed'); }
     if (battleMatchupKey_(match, week) === featuredKey) add(match, 'gold', '★ Match of the Week');
     if (myKey && battleMatchupKey_(match, week) === myKey) add(match, 'gold', 'Your matchup');
     if (closest && closest.match === match) add(match, 'blue', 'Closest game');
@@ -6215,6 +6280,7 @@ function battleTdTakeTeamFlash_(teamId) {
 
 function battleDetectTouchdowns_(week, teamId, roster, rosterSource) {
   if (!BATTLE_TOUCHDOWN.enabled) return;
+  if (p4IsPost_(week) && (!p4Motion_() || Number(week)!==Number(state.league?.currentWeek))) return;
 
   // A roster built without the live boxscore carries no stats at all. Treating it
   // as "nothing scored" would make the next good payload look like fresh touchdowns.
@@ -7516,6 +7582,7 @@ function storylineKey(week, firstTeamId, secondTeamId) {
 }
 
 function animateBattleEntrance() {
+  if(document.hidden || (p4IsPost_(state.selectedWeek) && !p4Motion_())) return;
   document.querySelectorAll('.battle-fighter').forEach(element => {
     element.classList.remove('battle-entered');
   });
@@ -7529,6 +7596,7 @@ function animateBattleEntrance() {
 
 function startBattleFightLoop_() {
   stopBattleFightLoop_();
+  if(p4IsPost_(state.selectedWeek) && !p4Motion_()) return;
 
   if (window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -7722,7 +7790,6 @@ function getLastCompletedWeek_() {
 
 // A week is final if every team has played it, or ESPN has already named a winner in every matchup.
 function isWeekFinal_(week, data) {
-  if (Number(week) <= getLastCompletedWeek_()) return true;
   const matchups = data && Array.isArray(data.matchups) ? data.matchups : [];
   return matchups.length > 0 && matchups.every(match => String(match && match.status || '').toUpperCase() === 'FINAL');
 }
@@ -7910,6 +7977,20 @@ function stSplitRecord_(row, name) {
   return '—';
 }
 
+function stCertainStatus_(model, row) {
+  const last = Number(state.league?.regularSeasonWeeks || 14);
+  const rows = model.rows;
+  if (rows.length !== 12 || model.playoffTeams !== 8 || new Set(rows.map(r => Number(r.divisionId))).size !== 2 || !rows.every(r => stGames_(r) === model.through) || model.through >= last) return '';
+  const remaining = last - model.through;
+  const low = r => Number(r.wins || 0) + Number(r.ties || 0)/2;
+  const high = r => low(r) + remaining;
+  const others = rows.filter(r => Number(r.teamId) !== Number(row.teamId));
+  const cannotWinDivision = others.some(r => Number(r.divisionId) === Number(row.divisionId) && low(r) > high(row));
+  if (cannotWinDivision && others.filter(r => low(r) > high(row)).length >= model.playoffTeams) return 'Eliminated';
+  if (others.filter(r => high(r) >= low(row)).length <= model.playoffTeams - 3) return 'Clinched';
+  return '';
+}
+
 function stOddsHtml_(model) {
   const result = stOddsState_.key === stOddsSignature_(model) ? stOddsState_.result : null;
   const status = stOddsState_.loading ? 'Reading remaining ESPN matchups and simulating playoff outcomes…'
@@ -7929,9 +8010,10 @@ function stOddsHtml_(model) {
   const myTeam = getMyTeamId_();
   const rows = sorted.map((row, index) => {
     const id = Number(row.teamId);
-    const raw = result && result.percentages ? Number(result.percentages[id]) : null;
+    const certainty = stCertainStatus_(model,row);
+    const raw = certainty ? (certainty === 'Clinched' ? 100 : 0) : result && result.percentages ? Number(result.percentages[id]) : null;
     const valid = raw != null && Number.isFinite(raw);
-    const pct = !valid ? '—' : result.remaining
+    const pct = certainty ? raw + '%' : !valid ? '—' : result.remaining
       ? (raw === 0 ? '<0.1%' : raw === 100 ? '>99.9%' : raw.toFixed(1) + '%') : raw.toFixed(0) + '%';
     const cls = !valid ? 'is-pending' : raw >= 75 ? 'is-high' : raw >= 40 ? 'is-mid' : 'is-low';
     const rank = row.seed != null ? Number(row.seed) : index + 1;
@@ -7957,7 +8039,7 @@ function stOddsHtml_(model) {
       <td class="st-u-home" data-label="HOME">${stSplitRecord_(row, 'home')}</td>
       <td class="st-u-away" data-label="AWAY">${stSplitRecord_(row, 'away')}</td>
       <td class="st-u-strk" data-label="STRK">${escapeHtml(streak.type ? String(row.streak) : '—')}</td>
-      <td class="st-u-chance" data-label="Make playoffs"><div class="st-u-chance-top"><strong>${escapeHtml(pct)}</strong><span class="st-u-chance-label">${valid ? 'Estimated' : 'Awaiting model'}</span></div><div class="st-odds-track" aria-hidden="true"><i style="width:${valid ? Math.max(0, Math.min(100, raw)).toFixed(2) : 0}%"></i></div></td>
+      <td class="st-u-chance" data-label="Make playoffs"><div class="st-u-chance-top"><strong>${escapeHtml(pct)}</strong><span class="st-u-chance-label">${certainty || (valid ? 'Estimated' : 'Awaiting model')}</span></div><div class="st-odds-track" aria-hidden="true"><i style="width:${valid ? Math.max(0, Math.min(100, raw)).toFixed(2) : 0}%"></i></div></td>
     </tr>`;
   }).join('');
   const notice = result ? (result.remaining
@@ -8893,12 +8975,45 @@ function shRecordLine_(wins, losses, ties, note=''){
 }
 
 let shBusy=false;
+// Phase 3: validate comparable evidence before presenting award results.
+function shValidScores_(p, ids) {
+ const rows=p.scores;
+ return Array.isArray(rows)&&rows.length===ids.length&&new Set(rows.map(r=>Number(r.id))).size===ids.length&&ids.every(id=>rows.some(r=>Number(r.id)===id))&&rows.every(r=>r.score!==null&&r.score!==''&&Number.isFinite(Number(r.score))&&[0,.5,1].includes(r.win));
+}
+function shValidLineups_(p,ids){return shValidScores_(p,ids)&&Array.isArray(p.rows)&&p.rows.length===ids.length&&ids.every(id=>p.rows.filter(r=>Number(r.id)===id&&typeof r.eff==='number'&&Number.isFinite(r.eff)&&r.eff>=0&&r.eff<=100).length===1);}
+function shAwardState_(ranked,seasonComplete,coverageVerified){
+ if(!ranked.length)return 'No eligible candidates';
+ if(!seasonComplete)return 'Provisional ranking';
+ if(!ranked.every(t=>t.available===100))return 'Evidence incomplete';
+ if(!coverageVerified)return 'Evidence review required';
+ return ranked.length>1&&Math.abs(ranked[0].percent-ranked[1].percent)<0.005?'Tied leaders — review required':'Final calculated ranking';
+}
 async function loadSeasonHonors_(){
  if(shBusy||!state.league)return;shBusy=true;
- const status=document.getElementById('shStatus'),cards=document.getElementById('shCards');
+ const status=document.getElementById('shStatus'),cards=document.getElementById('shCards'),refresh=document.getElementById('shRefresh');
+ refresh.disabled=true;cards.setAttribute('aria-busy','true');
+ cards.innerHTML='<div class="sh-progress"><strong>Verifying season evidence…</strong><progress id="shProgress" value="0" max="14"></progress><p>Checking completed scores, lineup evidence and management contributions.</p></div>';
  try{
  const end=Number(state.league.regularSeasonWeeks||14),limit=Math.min(end,Number(state.league.currentWeek||1)),scores=[],lineups=[],checks=[],payloads=[];let teams=[],playoffCount=Number(state.league.playoffTeams||8),current=Number(state.league.currentWeek||1);
- for(let w=1;w<=limit;w++){status.textContent=`Verifying Week ${w} of ${limit}…`;try{let p;for(let attempt=0;attempt<2;attempt++){try{p=await api_('seasonAwards',{week:w});break;}catch(e){if(attempt===1)throw e;}}if(!p.ok||p.version!==23)throw Error('Deploy updated API');payloads.push(p);teams=p.teams;playoffCount=p.playoffTeams||playoffCount;current=p.current;if(p.scores)scores.push(p);if(p.rows)lineups.push(p);checks.push({w,score:!!p.scores,lineup:!!p.rows,issues:[...(p.issues||[]),{id:null,reason:p.transactions?.ok?`Transactions: ${p.transactions.matching} matching; ${p.transactions.ambiguous} ambiguous trade accepts; ${p.transactions.invalid} invalid records`:(p.transactions?.reason||'Transactions unavailable')}]});}catch(e){checks.push({w,error:e.message});}}
+ const ids=state.teams.map(t=>Number(t.id)).filter(id=>id!==12).sort((a,b)=>a-b);
+ if(!ids.length)throw Error('League teams not loaded. Refresh league data first.');
+ const progress=document.getElementById('shProgress');progress.max=limit;
+ async function collectWeek(w,force=false){
+ status.textContent=`Verifying Week ${w} of ${limit}…`;
+ try{
+ let p;for(let attempt=0;attempt<2;attempt++){try{p=await api_('seasonAwards',{week:w,...(force?{refresh:1}:{})});break;}catch(e){if(attempt===1)throw e;}}
+ if(!p?.ok||p.version!==23||Number(p.week)!==w||Number(p.end)!==end||!Array.isArray(p.teams)||p.teams.length!==ids.length||!ids.every(id=>p.teams.filter(t=>Number(t.id)===id).length===1))throw Error('Invalid or incompatible awards response');
+ const score=shValidScores_(p,ids),lineup=shValidLineups_(p,ids);
+ p={...p,week:w,scores:score?p.scores.map(r=>({...r,score:Number(r.score)})):null,rows:lineup?p.rows:null};
+ const previous=payloads.find(x=>x.week===w); if(previous?.scores&&!score&&!p.scoreConflict&&!p.issues?.some(i=>/conflict/i.test(i.reason)))return; if(previous?.rows&&!lineup&&score&&JSON.stringify(previous.scores)===JSON.stringify(p.scores))return;
+ payloads.splice(0,payloads.length,...payloads.filter(x=>x.week!==w));scores.splice(0,scores.length,...scores.filter(x=>x.week!==w));lineups.splice(0,lineups.length,...lineups.filter(x=>x.week!==w));checks.splice(0,checks.length,...checks.filter(x=>x.w!==w));
+ payloads.push(p);teams=p.teams;playoffCount=Number(p.playoffTeams||playoffCount);current=Number(p.current||current);if(score)scores.push(p);if(lineup)lineups.push(p);
+ checks.push({w,score,lineup,issues:[...(!score?[{id:null,reason:"Score evidence failed frontend validation"}]:[]),...(!lineup?[{id:null,reason:"Lineup evidence incomplete or invalid"}]:[]),...(p.issues||[]),{id:null,reason:p.transactions?.ok?`Transactions: ${p.transactions.matching} matching; ${p.transactions.ambiguous} ambiguous; ${p.transactions.invalid} invalid`:(p.transactions?.reason||'Transactions unavailable')}]});
+ }catch(e){if(!checks.some(c=>c.w===w))checks.push({w,error:e.message});}progress.value=Math.max(progress.value,w);
+ }
+ for(let w=1;w<=limit;w++)await collectWeek(w);
+ for(const w of checks.filter(c=>c.w<current&&(!c.score||!c.lineup)).map(c=>c.w))await collectWeek(w,true);
+ for(const arr of [scores,lineups,payloads])arr.sort((a,b)=>a.week-b.week);checks.sort((a,b)=>a.w-b.w);
  if(!scores.length)throw Error('No verified results. Confirm the updated Apps Script deployment and retry.');
  const avg=(a,f)=>a.length?a.reduce((s,x)=>s+f(x),0)/a.length:null,clamp=x=>Math.max(0,Math.min(100,x)),half=Math.floor(end/2),full=scores.length===end,official=full&&current>end;
  const pctRank=(value,values)=>value==null||!values.length?null:values.length===1?100:100*(values.filter(v=>v<value).length+(values.filter(v=>v===value).length-1)/2)/(values.length-1);
@@ -8910,11 +9025,28 @@ async function loadSeasonHonors_(){
  const rankAt=(list,t,winKey,pfKey)=>1+list.filter(x=>x[winKey]>t[winKey]||(x[winKey]===t[winKey]&&x[pfKey]>t[pfKey])).length;
  const draft=await shDraftValue_(payloads,teams,tx).catch(()=>new Map());
  const rank=(v,k)=>pctRank(v,data.map(t=>t[k]).filter(x=>x!=null));
- const defs=[['MVP of the Season','🏆',t=>true,t=>[['Total Points For',40,maxPF>0?clamp(t.pf/maxPF*100):null],['Regular-season winning percentage',30,t.win],['All-play winning percentage',20,t.allPlay],['Scoring consistency',10,t.cv==null?null:pctRank(-t.cv,data.filter(x=>x.cv!=null).map(x=>-x.cv))]]],['Manager of the Season','★',t=>t.active,t=>[['Starting lineup efficiency',35,t.eff],['Waiver and free-agent impact',25,tx.waiverReady?tx.waiverScore(t.id):null],['Draft value',15,draft.get(Number(t.id))??null],['Regular-season performance',15,t.win],['Trade impact',10,tx.tradeReady?tx.tradeScore(t.id):null]]],['Comeback Manager of the Season','↗',t=>t.active&&halfComplete&&t.a.length===half&&t.b.length&&t.first<.5&&t.last>.5&&(!official||qualified(t)),t=>[['Winning percentage improvement',40,clamp((t.last-t.first)*100)],['Standings improvement',30,halfComplete?clamp((rankAt(midpoint,t,'first','firstPF')-rankAt(recent,t,'win','pf'))/Math.max(1,teams.length-1)*100):null],['Second-half Points For ranking',20,rank(t.lastPF,'lastPF')],['Second-half roster acquisition impact',10,secondTx.waiverReady?secondTx.waiverScore(t.id):null]]]];
+ const defs=[['MVP of the Season','🏆',t=>true,t=>[['Total Points For',40,maxPF>0?clamp(t.pf/maxPF*100):null],['Regular-season winning percentage',30,t.win],['All-play winning percentage',20,t.allPlay],['Scoring consistency',10,t.cv==null?null:pctRank(-t.cv,data.filter(x=>x.cv!=null).map(x=>-x.cv))]]],['Manager of the Season','★',t=>t.active,t=>[['Starting lineup efficiency',35,t.eff],['Waiver and free-agent impact',25,tx.waiverReady?tx.waiverScore(t.id):null],['Draft value',15,draft.get(Number(t.id))??null],['Regular-season performance',15,t.win],['Trade impact',10,tx.tradeReady?tx.tradeScore(t.id):null]]],['Comeback Manager of the Season','↗',t=>t.active&&halfComplete&&t.a.length===half&&t.b.length&&t.first<.5&&t.last>.5&&(!official||qualified(t)),t=>[['Winning percentage improvement',40,t.a.length&&t.b.length?clamp((t.last-t.first)*100):null],['Standings improvement',30,halfComplete?clamp((rankAt(midpoint,t,'first','firstPF')-rankAt(recent,t,'win','pf'))/Math.max(1,teams.length-1)*100):null],['Second-half Points For ranking',20,t.b.length?rank(t.lastPF,'lastPF'):null],['Second-half roster acquisition impact',10,secondTx.waiverReady?secondTx.waiverScore(t.id):null]]]];
 
- status.textContent=`${scores.length}/${end} score weeks · ${lineups.length}/${end} eligible lineup-verified weeks · ${official?'Season ended — review evidence':'Provisional rankings'} · Season Honors V2.3.2 · 11 eligible teams · Team 12 excluded (BYE)`;
- cards.innerHTML=`<details class="sh-card sh-integrity" hidden><summary><b>Data integrity · ${scores.length}/${end} score weeks · ${lineups.length}/${end} lineup weeks</b><span>Show verification</span></summary><p>Team 12 (BYE) is excluded from award comparisons and lineup requirements. Official matchup wins against Team 12 remain counted. Completed results are independent of lineup evidence. ${escapeHtml(tx.summary)}</p>${checks.map(c=>`<details><summary>Week ${c.w} · ${c.score?'Scores verified':'Scores pending'} · ${c.lineup?'Lineups verified':'Lineups pending'}</summary>${escapeHtml(c.error||c.issues.map(i=>`Team ${i.id??'—'}: ${i.reason}`).join(' | ')||'No additional diagnostics')}</details>`).join('')}</details>`+defs.map(([name,icon,eligible,metrics])=>{const ranked=data.filter(eligible).map(t=>{const parts=metrics(t),available=parts.reduce((s,p)=>s+(p[2]===null?0:p[1]),0),total=parts.reduce((s,p)=>s+(p[2]===null?0:p[1]*p[2]/100),0);return {...t,parts,available,total,percent:available>0?total/available*100:null};}).sort((a,b)=>(b.percent??-1)-(a.percent??-1)||b.pf-a.pf||a.id-b.id);return `<article class="sh-card"><span class="sh-icon">${icon}</span><h3>${name}</h3>${ranked.map(t=>`<details><summary><div class="sh-rank-team"><b>${escapeHtml(t.name)}</b><small>${shRecordLine_(t.wins, t.losses, t.ties, !contiguous ? 'verified games only' : '')}</small>${name.startsWith('Comeback')?`<small>Midpoint: ${shRecordLine_(t.a.filter(x=>x.win===1).length, t.a.filter(x=>x.win===0).length, t.a.filter(x=>x.win===.5).length)} · Second half: ${shRecordLine_(t.b.filter(x=>x.win===1).length, t.b.filter(x=>x.win===0).length, t.b.filter(x=>x.win===.5).length)} · ${official?'Qualified':qualified(t)?'Currently in playoff position':'Outside current playoff position'}</small>`:''}</div><div class="sh-rank-score"><strong>${t.percent===null?'Pending':t.percent.toFixed(2)+'%'}</strong>${t.available<100?`<small>Provisional · ${t.available}% coverage</small>`:''}</div></summary>${name.startsWith('Manager')?`<div class="sh-metric"><span>Observed acquired starter points (partial evidence possible)</span><b>${tx.stats.get(t.id).waiver.toFixed(2)}</b></div><div class="sh-metric"><span>Observed trade net starter points (partial evidence possible)</span><b>${tx.stats.get(t.id).trade.toFixed(2)}</b></div>`:''}${t.parts.map(([label,weight,value])=>`<div class="sh-metric"><span>${label} (${weight}%)</span><b>${value===null?'Pending data':(weight*value/100).toFixed(2)+' / '+weight}</b></div>`).join('')}</details>`).join('')||'<p>No eligible candidates yet.</p>'}</article>`}).join('');
- }catch(e){status.textContent=e.message;}finally{shBusy=false;}
+
+ const experimentalWeights=[[40,25,25,10],[40,30,15,10,5],[35,25,15,10,15]];
+ const experiment=()=>`<details class="sh-card sh-integrity"><summary><b>Experimental formula comparison</b><span>Not official</span></summary><p>Same verified evidence as official rules. Partial estimates use only available metrics; incomplete midpoint data prevents eligibility confirmation. Comeback displays all 11 teams; eligibility remains unchanged. Missing metrics remain pending; partial scores are not final awards. Comeback experiment adds second-half scoring improvement using average points per verified game.</p>${defs.map(([name,icon,eligible,metrics],i)=>{
+ const entries=data.filter(t=>i===2||eligible(t)).map(t=>{const parts=metrics(t);const candidate=parts.map((p,j)=>[p[0],experimentalWeights[i][j],p[2]]);if(i===2){const improvement=t.a.length&&t.b.length&&t.firstPF>0?clamp(50+50*((t.lastPF/t.b.length)/(t.firstPF/t.a.length)-1)):null;candidate.push(['Scoring improvement',15,Number.isFinite(improvement)?improvement:null]);}const calc=ps=>{const coverage=ps.reduce((n,p)=>n+(p[2]==null?0:p[1]),0);return {coverage,score:coverage?ps.reduce((n,p)=>n+(p[2]==null?0:p[1]*p[2]),0)/coverage:null};};return {name:t.name,eligible:eligible(t),old:calc(parts),next:calc(candidate)};});
+ const fmt=x=>x.score==null?'Pending':x.score.toFixed(2)+'% ('+x.coverage+'% coverage)';
+ return `<h3>${escapeHtml(name)}</h3><div class="sh-experiment-table"><table><thead><tr><th>Team</th><th>Official formula</th><th>Experimental</th></tr></thead><tbody>${entries.sort((a,b)=>(b.next.score??-1)-(a.next.score??-1)).map(t=>`<tr><td>${escapeHtml(t.name)}${i===2?`<small style="display:block;color:#aab8ca">${t.eligible?'Eligible':!halfComplete?'Eligibility pending':'Not currently eligible'}</small>`:''}</td><td>${fmt(t.old)}</td><td>${fmt(t.next)}</td></tr>`).join('')}</tbody></table></div>`;
+ }).join('')}</details>`;
+ const complete=official&&contiguous;
+ status.textContent=`${scores.length}/${end} verified score weeks · ${lineups.length}/${end} verified lineup weeks · ${complete?'Regular season complete':'Provisional rankings'} · Season Honors Phase 3.5 · Team 12 excluded (BYE)`;
+ const evidence=`<section class="sh-evidence-strip"><div><small>Score evidence</small><strong>${scores.length}/${end}</strong></div><div><small>Lineup evidence</small><strong>${lineups.length}/${end}</strong></div><div><small>Waiver evidence</small><strong>${tx.waiverReady?'Available':'Incomplete'}</strong></div><div><small>Trade evidence</small><strong>${tx.tradeReady?'Available':'Incomplete'}</strong></div></section>`;
+ cards.innerHTML=evidence+experiment()+defs.map(([name,icon,eligible,metrics],index)=>{
+ const ranked=data.filter(t=>index===2||eligible(t)).map(t=>{const parts=metrics(t),available=parts.reduce((s,p)=>s+(p[2]==null?0:p[1]),0),total=parts.reduce((s,p)=>s+(p[2]==null?0:p[1]*p[2]/100),0);return {...t,parts,available,total,percent:available?total/available*100:null};}).sort((a,b)=>(b.percent??-1)-(a.percent??-1)||b.pf-a.pf||a.id-b.id);
+ const eligibleRanked=ranked.filter(eligible);
+ const label=index===2&&!halfComplete?'Eligibility pending — missing midpoint evidence':shAwardState_(eligibleRanked,complete,index===0),leader=eligibleRanked[0],comparable=new Set(eligibleRanked.map(t=>t.parts.map(p=>p[2]!=null?'1':'0').join(''))).size<=1;
+ const officialLeader=label==='Final calculated ranking'&&comparable;
+ const nameFor=t=>escapeHtml(t.name);
+ const logo=t=>{const team=state.teamMap.get(Number(t.id));return team?`<img class="sh-team-logo" src="${escapeAttr(getTeamIcon(team))}" alt="" ${teamIconFallbackAttr(team)}>`:'';};
+ return `<article class="sh-card sh-award-card"><span class="sh-icon">${icon}</span><h3>${name}</h3><div class="sh-award-state ${officialLeader?'is-ready':''}">${escapeHtml(label)}</div>${leader?`<div class="sh-leader">${logo(leader)}<div><small>${officialLeader?'Calculated leader':comparable?'Current leader':'Highest displayed estimate'}</small><strong>${nameFor(leader)}</strong><b>${leader.percent==null?'Pending':leader.percent.toFixed(2)+'%'}</b></div></div>`:''}<p class="sh-explain">${comparable?'Scores are normalized over available formula weights.':'Evidence differs between teams; rankings are not directly comparable.'} ${index?'Management evidence requires commissioner review.':''}${index===2?' All 11 teams are shown for comparison; only eligible teams can win. Missing weeks produce provisional partial estimates, not final rankings.':''}</p>${ranked.map((t,i)=>`<details><summary><div class="sh-rank-team"><b>${i+1}. ${nameFor(t)}</b><small>${shRecordLine_(t.wins,t.losses,t.ties,!contiguous?'verified games only':'')}</small>${index===2?`<small class="sh-comeback-eligibility ${eligible(t)?'is-eligible':'is-ineligible'}">${eligible(t)?'Eligible candidate':!halfComplete||!t.b.length?'Eligibility pending':!t.active?'Not eligible: inactive manager':t.first>=.5?'Not eligible: midpoint record not below .500':t.last<=.5?'Not eligible: second-half record not above .500':official&&!qualified(t)?'Not eligible: missed playoffs':'Not eligible'}</small><small>Midpoint: ${shRecordLine_(t.a.filter(x=>x.win===1).length,t.a.filter(x=>x.win===0).length,t.a.filter(x=>x.win===.5).length)} · Second half: ${shRecordLine_(t.b.filter(x=>x.win===1).length,t.b.filter(x=>x.win===0).length,t.b.filter(x=>x.win===.5).length)} · ${qualified(t)?'Current playoff position':'Outside current playoff position'}</small>`:''}</div><div class="sh-rank-score"><strong>${t.percent==null?'Pending':t.percent.toFixed(2)+'%'}</strong><small>${t.available}% formula coverage</small></div></summary><div class="sh-coverage"><span>Earned weight: ${t.total.toFixed(2)} / ${t.available}</span><progress max="100" value="${t.available}"></progress></div>${t.parts.map(([label,weight,value])=>`<div class="sh-metric"><span>${escapeHtml(label)} (${weight}%)</span><b>${value==null?'Pending data':(weight*value/100).toFixed(2)+' / '+weight}</b></div>`).join('')}</details>`).join('')||'<p>No eligible candidates yet.</p>'}</article>`;
+ }).join('')+`<details class="sh-card sh-integrity"><summary><b>Data integrity & verification</b><span>Expand evidence</span></summary><p>Team 12 is excluded from comparisons; official wins against Team 12 remain counted. ${escapeHtml(tx.summary)} Rankings are calculated results, not commissioner-approved awards.</p>${checks.map(c=>`<details><summary>Week ${c.w} · ${c.score?'Scores verified':'Scores pending'} · ${c.lineup?'Lineups verified':'Lineups pending'}</summary>${escapeHtml(c.error||c.issues.map(i=>`Team ${i.id??'—'}: ${i.reason}`).join(' | ')||'No additional diagnostics')}</details>`).join('')}</details>`;
+ }catch(e){status.textContent=e.message;cards.innerHTML='<div class="sh-progress">Unable to verify awards. Use Refresh rankings to retry.</div>';}finally{shBusy=false;refresh.disabled=false;cards.setAttribute('aria-busy','false');}
 }
 document.addEventListener('DOMContentLoaded',()=>document.getElementById('shRefresh')?.addEventListener('click',loadSeasonHonors_));
 
@@ -8968,3 +9100,253 @@ async function shDraftValue_(payloads,teams,tx){
  }
  const output=new Map();for(const t of teams){const own=entries.filter(x=>Number(x.teamId)===Number(t.id));if(!own.length)return new Map();const values=own.map(e=>{const peers=entries.filter(x=>x.round===e.round);return peers.length>1?100*(peers.filter(x=>x.points<e.points).length+(peers.filter(x=>x.points===e.points).length-1)/2)/(peers.length-1):50;});output.set(Number(t.id),values.reduce((a,b)=>a+b,0)/values.length);}return output;
 }
+
+/* Phase 2 — Playoff Central: projections and official schedule deliberately separate. */
+const pcState_ = { round: 0, token: 0, week: null, games: null, error: '', loading: false };
+function pcTeam_(row) {
+  if (!row) return '<div class="pc-team pc-muted">TBD</div>';
+  const team = state.teamMap.get(Number(row.teamId));
+  return `<div class="pc-team"><span class="pc-seed">${escapeHtml(String(row.seed ?? '–'))}</span>${team ? `<img src="${escapeAttr(getTeamIcon(team))}" alt="" ${teamIconFallbackAttr(team)}>` : ''}<strong>${escapeHtml(row.teamName || team?.name || 'Team')}</strong><small>${escapeHtml(stRecord_(row))}</small></div>`;
+}
+function pcMatch_(label, body) { return `<article class="pc-match"><small>${escapeHtml(label)}</small>${body}</article>`; }
+function pcRoundWeek_() { return p4RoundPeriods_()[pcState_.round] || p4RoundPeriods_()[0]; }
+function renderPlayoffCentral_() {
+  const root = document.getElementById('pc-bracket'); if (!root || !state.league) return;
+  const model = buildStandingsModel_(), regular = Number(state.league.regularSeasonWeeks || 14);
+  const complete = model.rows.length === Number(state.league.teamCount) && model.rows.every(r => stGames_(r) >= regular);
+  const ready = stBracketOk_(model);
+  const confirmedSeeds = complete && ready && model.seedSource === 'espn';
+  setText('pc-summary', `Regular season: ${Math.min(model.through,regular)} / ${regular} weeks recorded · ${confirmedSeeds ? 'ESPN seeds available' : 'Playoff picture provisional'}`);
+  document.getElementById('pc-metrics').innerHTML = [[model.rows.length,'League teams'],[model.playoffTeams,'Playoff spots'],[Math.max(0,regular-model.through),'Regular weeks remaining'],[ready ? model.bySeed.size : '—','Available seeds']].map(([v,l])=>`<div><small>${escapeHtml(l)}</small><strong>${escapeHtml(String(v))}</strong></div>`).join('');
+  setText('pc-seed-source', confirmedSeeds ? 'ESPN seeds · projected pairing order' : model.seedSource === 'espn' ? 'Current ESPN seeds · provisional' : 'Derived seeds · provisional');
+  root.innerHTML = ready ? `<p class="pc-muted">Illustrative fixed eight-team bracket. Actual ESPN matchups are listed separately below; round length and reseeding are not verified.</p><div class="pc-bracket"><div class="pc-quarter"><h4>Quarterfinals</h4>${ST_R1.map((pair,i)=>pcMatch_('Match '+(i+1),pair.map(seed=>pcTeam_(model.bySeed.get(seed))).join(''))).join('')}</div><div class="pc-semi"><h4>Semifinals</h4>${[0,1].map(i=>pcMatch_('Semifinal '+(i+1),`<div class="pc-team pc-muted">Winner of Match ${i*2+1}</div><div class="pc-team pc-muted">Winner of Match ${i*2+2}</div>`)).join('')}</div><div class="pc-final"><h4>Championship</h4>${pcMatch_('Championship belt','<div class="pc-belt" aria-hidden="true"><span>★</span><b>CHAMPION</b><small>ZENNI CUP</small></div><div class="pc-team pc-muted">Winner of Semifinal 1</div><div class="pc-team pc-muted">Winner of Semifinal 2</div>')}</div></div>` : '<p class="pc-muted">Waiting for eight valid seeds. No bracket is inferred for other formats.</p>';
+  const sorted = model.rows.slice().sort((a,b)=>(a.seed??999)-(b.seed??999)||stCompare_(a,b));
+  const field = sorted.map(r => {
+    const certain = stCertainStatus_(model,r);
+    const inField = r.seed != null && Number(r.seed) >= 1 && Number(r.seed) <= model.playoffTeams;
+    const label = confirmedSeeds ? (inField ? 'In ESPN field' : 'Outside ESPN field') : certain || (inField ? 'Currently in field' : 'Currently outside');
+    const cls = label === 'Eliminated' || label === 'Outside ESPN field' ? 'out' : label === 'Clinched' || label === 'In ESPN field' ? 'in' : 'bubble';
+    return {r,label,cls,inField};
+  });
+  const card = ({r,label,cls}) => `<article class="pc-field-card is-${cls}">${pcTeam_(r)}<div class="pc-field-meta"><span class="pc-status is-${cls}">${escapeHtml(label)}</span><span>${escapeHtml(number2(r.pointsFor))} PF</span></div></article>`;
+  document.getElementById('pc-field').innerHTML = `<div class="pc-field-summary"><span>Clinched / confirmed <b>${field.filter(x=>x.cls==='in').length}</b></span><span>Unresolved <b>${field.filter(x=>x.cls==='bubble').length}</b></span><span>Eliminated / outside confirmed field <b>${field.filter(x=>x.cls==='out').length}</b></span></div>` + [true,false].map(inField=>`<h4 class="pc-field-title">${inField?'Current playoff field':'Outside current field'}</h4><div class="pc-field-grid">${field.filter(x=>x.inField===inField).map(card).join('')||'<p class="pc-muted">No teams in this group.</p>'}</div>`).join('');
+  pcRenderGames_();
+  p4RenderOfficial_();
+}
+function pcRenderGames_() {
+  const rounds=document.getElementById('pc-rounds'), box=document.getElementById('pc-games'); if(!rounds||!box||!state.league)return;
+  const regular=Number(state.league.regularSeasonWeeks||14), week=pcRoundWeek_();
+  rounds.innerHTML=p4RoundPeriods_().map((period,i)=>`<button type="button" class="pc-button ${i===pcState_.round?'is-active':''}" data-pc-round="${i}" aria-pressed="${i===pcState_.round}">Week ${period}</button>`).join('');
+  if(pcState_.loading){box.textContent='Loading ESPN matchups…';return;}
+  if(pcState_.error){box.textContent=pcState_.error;return;}
+  if(pcState_.week!==week||!pcState_.games?.length){box.innerHTML='<div class="pc-empty"><span aria-hidden="true">◷</span><strong>Awaiting ESPN postseason schedule</strong><p>No published matchups available for this week. Use Refresh when ESPN releases the pairings.</p></div>';return;}
+  const score=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?'—':number2(v);
+  box.innerHTML='<p class="pc-muted">All returned ESPN matchups, including possible consolation games. Championship membership is not inferred.</p><div class="pc-games">'+pcState_.games.map(m=>{const status=String(m.status||'SCHEDULED').toUpperCase();const winner=String(m.winner||'').toUpperCase();const final=status==='FINAL'&&['HOME','AWAY','TIE'].includes(winner)&&score(m.homeScore)!=='—'&&score(m.awayScore)!=='—'&&(Number(m.homeScore)!==0||Number(m.awayScore)!==0);const label=final?'FINAL':status==='FINAL'?'PENDING VERIFICATION':status;const side=(key)=>{const id=Number(m[key+'TeamId']),team=state.teamMap.get(id);return `<div class="pc-team ${final&&winner===key.toUpperCase()?'pc-in':''}">${team?`<img src="${escapeAttr(getTeamIcon(team))}" alt="" ${teamIconFallbackAttr(team)}>`:''}<strong>${escapeHtml(team?.name||m[key+'Team']||'TBD')}</strong><b>${escapeHtml((status==='FINAL'&&!final)||status==='SCHEDULED'||(status==='PENDING'&&Number(m.homeScore)===0&&Number(m.awayScore)===0)?'—':score(m[key+'Score']))}</b></div>`;};return pcMatch_(label,side('away')+side('home'));}).join('')+'</div>';
+}
+async function pcLoadRound_(){
+  if(!state.league)return; const week=pcRoundWeek_(), token=++pcState_.token;
+  pcState_.loading=true;pcState_.error='';pcState_.games=null;pcState_.week=week;pcRenderGames_();
+  try{const data=await api_('matchups',{week});if(token!==pcState_.token)return;if(!Array.isArray(data?.matchups)||data.ok===false)throw Error(data?.error||'Invalid matchup response');pcState_.games=data.matchups.filter(m=>m&&Number(m.homeTeamId)>0&&Number(m.awayTeamId)>0);if(pcState_.games.length||!p4Post.games.has(week))p4Post.games.set(week,pcState_.games);p4RenderOfficial_();}
+  catch(e){if(token!==pcState_.token)return;pcState_.error='Unable to retrieve ESPN matchups. Use Refresh to retry.';}
+  finally{if(token===pcState_.token){pcState_.loading=false;pcRenderGames_();}}
+}
+document.addEventListener('click',e=>{const round=e.target.closest('[data-pc-round]');if(round){pcState_.round=Number(round.dataset.pcRound);pcLoadRound_();}else if(e.target.closest('#pc-refresh'))pcLoadRound_();});
+
+/* Phase 4 — postseason presentation. No award or historical evidence mutation. */
+const p4Post={games:new Map(),seen:new Map(),introSeen:new Set(),timer:0,eventTimer:0,audio:null,motion:true,sound:false};
+try{p4Post.motion=localStorage.getItem('ZENNI_P4_MOTION')!=='off';p4Post.sound=false;}catch(e){}
+function p4Periods_(){return (Array.isArray(state.league?.postseasonPeriods)?state.league.postseasonPeriods:[]).map(Number).filter(w=>Number.isInteger(w)&&w>Number(state.league?.regularSeasonWeeks||14)).sort((a,b)=>a-b);}
+function p4RoundPeriods_(){const list=p4Periods_(),end=Number(state.league?.regularSeasonWeeks||14);return list.length?list:[end+1,end+2,end+3];}
+function p4IsPost_(week){return !!state.league&&Number(week)>Number(state.league.regularSeasonWeeks||14);}
+function p4Tier_(m){const t=String(m?.playoffTierType||'').toUpperCase();return t==='WINNERS_BRACKET'?'championship':['LOSERS_BRACKET','CONSOLATION','CONSOLATION_BRACKET'].includes(t)?'consolation':'unknown';}
+function p4Round_(week){const end=Number(state.league?.regularSeasonWeeks||14),n=Number(week)-end;return Number(state.league?.playoffTeams)===8&&Number(state.league?.playoffMatchupPeriodLength)===1&&[1,2,3].includes(n)?['Quarterfinals','Semifinals','Championship'][n-1]:`Postseason · Week ${week}`;}
+function p4Score_(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));}
+function p4Final_(m){if(String(m?.status).toUpperCase()!=='FINAL'||m.winnerSource!=='ESPN'||!p4Score_(m.homeScore)||!p4Score_(m.awayScore)||(!Number(m.homeScore)&&!Number(m.awayScore))||!(Number(m.homeTeamId)>0&&Number(m.awayTeamId)>0&&Number(m.homeTeamId)!==Number(m.awayTeamId)))return false;const h=Number(m.homeScore),a=Number(m.awayScore);return String(m.winner).toUpperCase()===(h>a?'HOME':a>h?'AWAY':'TIE');}
+function p4Winner_(m){return p4Final_(m)?String(m.winner).toUpperCase()==='HOME'?Number(m.homeTeamId):String(m.winner).toUpperCase()==='AWAY'?Number(m.awayTeamId):null:null;}
+function p4Name_(id){return state.teamMap.get(Number(id))?.name||`Team ${id}`;}
+function p4Motion_(){return p4Post.motion&&!motionReduced_();}
+function p4Story_(m,week){if(!p4IsPost_(week))return null;const tier=p4Tier_(m),label=p4Round_(week);return {eyebrow:label,tag:tier==='championship'?(Number(state.league?.playoffMatchupPeriodLength)===1?'WIN OR GO HOME':'CHAMPIONSHIP BRACKET'):tier==='consolation'?'CONSOLATION':'BRACKET NOT VERIFIED',reason:tier==='championship'?'Official ESPN championship-bracket pairing. Advancement requires a verified final and published next-round pairing.':'Postseason matchup. Championship advancement is not inferred.',title:label,subtitle:''};}
+function p4CloseIntro_(){clearTimeout(p4Post.timer);const d=document.getElementById('p4-intro');if(d?.open)d.close();}
+function p4Intro_(preview=false){if(!p4Motion_()||(!preview&&(state.activeView!=='battle'||!p4IsPost_(state.selectedWeek))))return;const d=document.getElementById('p4-intro');if(!d||d.open)return;document.getElementById('p4-intro-round').textContent=preview?'CINEMATIC PREVIEW · NO LIVE RESULT':p4Round_(state.selectedWeek).toUpperCase();if(typeof d.showModal!=='function')return;d.showModal();clearTimeout(p4Post.timer);p4Post.timer=setTimeout(p4CloseIntro_,3000);}
+function p4MaybeIntro_(){if(!p4IsPost_(state.selectedWeek)||state.activeView!=='battle'||!p4Motion_())return;const key=String(state.selectedWeek);if(p4Post.introSeen.has(key))return;p4Post.introSeen.add(key);p4Intro_();}
+function p4Audio_(){if(!p4Post.sound||!p4Post.audio||p4Post.audio.state!=='running')return;try{const c=p4Post.audio,o=c.createOscillator(),g=c.createGain(),t=c.currentTime;o.type='sine';o.frequency.setValueAtTime(440,t);o.frequency.linearRampToValueAtTime(660,t+.17);g.gain.setValueAtTime(.04,t);g.gain.exponentialRampToValueAtTime(.001,t+.24);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.25);}catch(e){}}
+function p4Event_(message){const el=document.getElementById('p4-event');if(!el||state.activeView!=='battle'||document.hidden)return;el.textContent=message;el.classList.remove('p4-flash');if(p4Motion_()){void el.offsetWidth;el.classList.add('p4-flash');}clearTimeout(p4Post.eventTimer);p4Post.eventTimer=setTimeout(()=>el.classList.remove('p4-flash'),1200);p4Audio_();}
+function p4Observe_(matches,week){const post=p4IsPost_(week),root=document.querySelector('[data-view="battle"]'),panel=document.getElementById('p4-console');if(!root||!panel)return;root.classList.toggle('p4-mode',post);root.classList.toggle('p4-no-motion',!p4Motion_());root.dataset.p4round=String(Number(week)-Number(state.league?.regularSeasonWeeks||14));panel.hidden=!post; if(!post){p4CloseIntro_();const title=root.querySelector('.battle-hero h1');if(title)title.innerHTML='BATTLE <em>CENTER</em>';return;} const label=p4Round_(week);document.getElementById('p4-round').textContent=label;document.getElementById('p4-stakes').textContent='Official ESPN results · championship and consolation tracked separately';const title=root.querySelector('.battle-hero h1');if(title)title.innerHTML='PLAYOFF <em>BATTLE CENTER</em>';const list=Array.isArray(matches)?matches:[];if(list.length||!p4Post.games.has(Number(week)))p4Post.games.set(Number(week),list);const live=Number(week)===Number(state.league?.currentWeek);for(const m of list){const key=`${week}:${m.matchupId}:${m.homeTeamId}:${m.awayTeamId}`,prev=p4Post.seen.get(key);const valid=p4Score_(m.homeScore)&&p4Score_(m.awayScore);const status=effectiveMatchupStatus_(m);const lead=valid?Math.sign(Number(m.homeScore)-Number(m.awayScore)):0;const winner=p4Winner_(m);if(live&&prev&&Date.now()-prev.at<600000&&state.activeView==='battle'&&!document.hidden){if(winner&&prev.live&&!prev.winner&&!prev.celebrated){p4Event_(`${p4Name_(winner)} · ESPN FINAL${p4Tier_(m)==='championship'?' · championship bracket':''}`);}else if(valid&&prev.live&&['LIVE','IN_PROGRESS'].includes(status)&&lead&&prev.lead&&lead!==prev.lead){p4Event_(`LEAD CHANGE · ${p4Name_(lead>0?m.homeTeamId:m.awayTeamId)}`);}}p4Post.seen.set(key,{lead,live:['LIVE','IN_PROGRESS'].includes(status),winner,celebrated:!!winner||!!prev?.celebrated,at:Date.now()});}p4RenderOfficial_();if(state.activeView==='battle')queueMicrotask(p4MaybeIntro_);}
+function p4RenderOfficial_(){const host=document.getElementById('p4-official');if(!host||!state.league)return;const periods=p4RoundPeriods_();const groups=periods.map(w=>{const games=p4Post.games.get(w)||[];const render=m=>{const winner=p4Winner_(m),next=(p4Post.games.get(periods[periods.indexOf(w)+1])||[]).find(n=>p4Tier_(n)==='championship'&&winner&&[Number(n.homeTeamId),Number(n.awayTeamId)].includes(winner));return `<div class="p4-result ${winner?'p4-confirmed':''}"><strong>${escapeHtml(p4Name_(m.homeTeamId))} vs ${escapeHtml(p4Name_(m.awayTeamId))}</strong><span>${winner?escapeHtml(p4Name_(winner))+' · verified winner':p4Final_(m)?'Verified tie · awaiting tiebreaker':'Awaiting verified final'}</span>${next&&p4Tier_(m)==='championship'?'<b>✓ Next-round ESPN pairing published</b>':''}</div>`;};return `<article><h4>${escapeHtml(p4Round_(w))}</h4>${['championship','consolation','unknown'].map(t=>{const selected=games.filter(m=>p4Tier_(m)===t);return selected.length?`<small>${t==='championship'?'Championship bracket':t==='consolation'?'Consolation':'Unclassified ESPN matchups'}</small>${selected.map(render).join('')}`:'';}).join('')||'<p class="pc-muted">Awaiting published matchups</p>'}</article>`;});host.innerHTML='<h3>Official postseason progress</h3><p class="pc-muted">Only ESPN bracket classifications and verified results appear here. Projected bracket above is not advanced by estimates.</p><div class="p4-round-grid">'+groups.join('')+'</div><button type="button" class="pc-button" id="p4-refresh-all">Sync postseason results ↻</button> <button type="button" class="pc-button" id="p4-preview">Preview playoff introduction</button><small id="p4-sync-note" role="status"></small>';}
+let p4SyncBusy=false;
+async function p4SyncAll_(){if(p4SyncBusy||!state.league)return;p4SyncBusy=true;const note=document.getElementById('p4-sync-note');if(note)note.textContent='Syncing ESPN rounds…';let errors=0;try{for(const week of p4RoundPeriods_()){try{const d=await api_('matchups',{week});if(d?.ok===false||!Array.isArray(d?.matchups))throw Error('Invalid');const games=d.matchups.filter(m=>Number(m.homeTeamId)>0&&Number(m.awayTeamId)>0);if(games.length||!p4Post.games.has(week))p4Post.games.set(week,games);}catch(e){errors++;}}p4RenderOfficial_();const n=document.getElementById('p4-sync-note');if(n)n.textContent=errors?`${errors} round(s) unavailable; retained previous results.`:'ESPN postseason sync complete.';}finally{p4SyncBusy=false;}}
+function p4Buttons_(){const m=document.getElementById('p4-motion'),s=document.getElementById('p4-sound');if(m){m.textContent=p4Motion_()?'Animation on':'Animation off';m.setAttribute('aria-pressed',String(p4Motion_()));}if(s){s.textContent=p4Post.sound?'Sound on':'Sound off';s.setAttribute('aria-pressed',String(p4Post.sound));}}
+document.addEventListener('click',async e=>{const id=e.target.closest('button')?.id;if(id==='p4-replay')p4Intro_();if(id==='p4-preview')p4Intro_(true);if(id==='p4-skip')p4CloseIntro_();if(id==='p4-motion'){p4Post.motion=!p4Post.motion;try{localStorage.setItem('ZENNI_P4_MOTION',p4Post.motion?'on':'off');}catch(e){}document.querySelector('[data-view="battle"]')?.classList.toggle('p4-no-motion',!p4Motion_());if(!p4Motion_()){p4CloseIntro_();stopBattleFightLoop_();}else startBattleFightLoop_();p4Buttons_();}if(id==='p4-sound'){p4Post.sound=!p4Post.sound;if(p4Post.sound){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Unsupported');p4Post.audio=p4Post.audio||new A();await p4Post.audio.resume();}catch(e){p4Post.sound=false;}}p4Buttons_();}if(id==='p4-refresh-all')p4SyncAll_();});
+p4Buttons_();
+
+function p4Decorate_(root,m,week){if(!p4IsPost_(week))return;const winner=p4Winner_(m),tier=p4Tier_(m);const show=winner&&tier==='championship';const oneWeek=Number(state.league?.playoffMatchupPeriodLength)===1;const sides=[['.battle-fighter-left,.bc-tl-home',Number(m.homeTeamId),m.homeScore],['.battle-fighter-right,.bc-tl-away',Number(m.awayTeamId),m.awayScore]];for(const [selector,id,score] of sides){const el=root.querySelector(selector);if(!el)continue;el.classList.toggle('p4-winner',!!show&&winner===id);el.classList.toggle('p4-eliminated',!!show&&winner!==id&&oneWeek);const target=el.querySelector('.fighter-score,.sc');const status=effectiveMatchupStatus_(m);if(target&&(!p4Score_(score)||status==='PENDING'||status==='SCHEDULED'||(status==='FINAL'&&!p4Final_(m))))target.textContent='—';if(el.classList.contains('battle-fighter')){let tag=el.querySelector('.p4-result-tag');if(!tag){tag=document.createElement('span');tag.className='p4-result-tag';el.append(tag);}tag.textContent=show?(winner===id?'VERIFIED WINNER':'ROUND LOSS'):'';}}}
+
+/* Phase 5: strict championship verification; preview never writes official state. */
+const p5State={champion:null,busy:false,lastAttempt:0,shown:new Set()};
+function p5Periods_(league){
+ const end=Number(league?.regularSeasonWeeks), periods=(league?.postseasonPeriods||[]).map(Number).sort((a,b)=>a-b);
+ return Number(league?.playoffTeams)===8&&Number(league?.playoffMatchupPeriodLength)===1&&Number.isInteger(end)&&periods.length===3&&periods.every((w,i)=>w===end+i+1)?periods:[];
+}
+function p5Verify_(league,rounds){
+ const periods=p5Periods_(league);if(!periods.length||Number(league.currentWeek)<periods[2])return null;
+ let previous=null;let final=null;const path=[];
+ for(let i=0;i<3;i++){
+  const w=periods[i],all=rounds.get(w);if(!Array.isArray(all))return null;
+  const games=all.filter(m=>p4Tier_(m)==='championship');if(games.length!==[4,2,1][i])return null;
+  const entrants=games.flatMap(m=>[Number(m.homeTeamId),Number(m.awayTeamId)]);
+  if(new Set(entrants).size!==entrants.length||entrants.some(id=>!Number.isInteger(id)||id<=0))return null;
+  if(previous&&(!entrants.every(id=>previous.includes(id))||entrants.length!==previous.length))return null;
+  if(games.some(m=>Number(m.week)!==w||m.scoreMismatch||!p4Winner_(m)))return null;
+  previous=games.map(p4Winner_);path.push(games);if(i===2)final=games[0];
+ }
+ const id=p4Winner_(final),home=id===Number(final.homeTeamId),runner=home?Number(final.awayTeamId):Number(final.homeTeamId);
+ const score=Number(home?final.homeScore:final.awayScore),opponentScore=Number(home?final.awayScore:final.homeScore);
+ return {id,runner,score,opponentScore,season:Number(league.season),leagueId:Number(league.id),week:periods[2],matchupId:final.matchupId,path:path.map(g=>g.find(m=>p4Winner_(m)===id)),key:`${league.id}:${league.season}:${final.matchupId}:${id}:${score}:${opponentScore}`};
+}
+function p5Render_(){
+ const heading=document.getElementById('p5-heading'),banner=document.getElementById('p5-banner'),replay=document.getElementById('p5-replay');if(!heading||!banner||!replay)return;
+ const c=p5State.champion;heading.textContent=c?`${c.season} ZENNI CUP CHAMPION`:'The crown awaits';replay.hidden=!c;
+ if(!c){banner.textContent='No currently verified champion. Preview the ceremony without declaring a winner.';return;}
+ const team=state.teamMap.get(c.id),logo=getTeamIcon(team);banner.innerHTML=`<div class="p5-winner-banner">${logo?`<img src="${escapeAttr(logo)}" alt="" ${teamIconFallbackAttr(team)}>`:''}<div><strong>${escapeHtml(p4Name_(c.id))}</strong><p>${c.score.toFixed(2)} – ${c.opponentScore.toFixed(2)} vs ${escapeHtml(p4Name_(c.runner))}</p><small>ESPN verified · 3 playoff wins · Final Week ${c.week}</small></div></div>`;
+}
+function p5Open_(preview=false){
+ const c=preview?null:p5State.champion;if(!preview&&!c)return;const d=document.getElementById('p5-dialog');if(!d||d.open||typeof d.showModal!=='function')return;
+ p4CloseIntro_();d.classList.toggle('p5-static',!p4Motion_());document.getElementById('p5-mode').textContent=preview?'SIMULATION · NOT AN OFFICIAL RESULT':`${c.season} · ESPN VERIFIED CHAMPION`;
+ document.getElementById('p5-title').textContent=preview?'YOUR 2026 CHAMPION':p4Name_(c.id);
+ document.getElementById('p5-score').textContent=preview?'Example final · 155.50 – 142.25':`${c.score.toFixed(2)} – ${c.opponentScore.toFixed(2)} vs ${p4Name_(c.runner)}`;
+ document.getElementById('p5-achievements').textContent=preview?'Example achievement: 3 playoff victories · Championship belt':`3 verified playoff victories · Victory margin ${(c.score-c.opponentScore).toFixed(2)} · Championship belt`;
+ const img=document.getElementById('p5-logo'),logo=c?getTeamIcon(state.teamMap.get(c.id)):'';img.hidden=!logo;img.onerror=()=>{img.hidden=true;};if(logo)img.src=logo;else img.removeAttribute('src');
+ const fx=d.querySelector('.p5-fireworks');fx.replaceChildren();if(p4Motion_())for(let i=0;i<48;i++){const el=document.createElement('i');el.style.setProperty('--x',`${(i*37)%100}%`);el.style.setProperty('--delay',`${(i%12)*.19}s`);el.style.setProperty('--angle',`${i*137%360}deg`);el.style.setProperty('--hue',`${35+i%4*12}`);fx.append(el);}
+ d.showModal();p4Audio_();
+}
+async function p5Sync_(manual=false){
+ if(p5State.busy||!state.league)return;const note=document.getElementById('p5-note'),button=document.getElementById('p5-sync');const periods=p5Periods_(state.league);
+ if(!periods.length||Number(state.league.currentWeek)<periods[2]){if(note)note.textContent='Championship not yet available; preview is ready. Requires ESPN eight-team, one-week rounds.';return;}
+ p5State.busy=true;p5State.lastAttempt=Date.now();if(button)button.disabled=true;if(note)note.textContent='Verifying all three ESPN championship rounds…';
+ try{const rounds=new Map();let league=null;for(const w of periods){const d=await api_('matchups',{week:w,refresh:1});if(!d?.ok||Number(d.week)!==w||!Array.isArray(d.matchups)||Number(d.league?.id)!==Number(state.league.id)||Number(d.league?.season)!==Number(state.league.season)||JSON.stringify(p5Periods_(d.league))!==JSON.stringify(periods))throw Error('Incomplete or incompatible ESPN response');league=d.league;rounds.set(w,d.matchups);}
+ const c=p5Verify_(league,rounds);p5State.champion=c;p5Render_();if(note)note.textContent=c?'All three championship rounds verified against ESPN.':'Championship pending: missing, conflicting or unsupported bracket evidence.';
+ if(c&&['playoffs','battle'].includes(state.activeView)&&!document.hidden&&p4Motion_()){let shown=p5State.shown.has(c.key);try{shown=shown||localStorage.getItem('ZENNI_P5_CELEBRATED')===c.key;}catch(e){}if(!shown){p5State.shown.add(c.key);try{localStorage.setItem('ZENNI_P5_CELEBRATED',c.key);}catch(e){}p5Open_();}}
+ }catch(e){p5State.champion=null;p5Render_();if(note)note.textContent='Verification unavailable; no champion declared from stale data. Retry when ESPN is available.';}finally{p5State.busy=false;if(button)button.disabled=false;}
+}
+function p5MaybeSync_(){const p=p5Periods_(state.league);if(p.length&&Number(state.league.currentWeek)>=p[2]&&Date.now()-p5State.lastAttempt>120000)p5Sync_();}
+document.addEventListener('click',e=>{const id=e.target.closest('button')?.id;if(id==='p5-preview')p5Open_(true);if(id==='p5-replay')p5Open_();if(id==='p5-sync')p5Sync_(true);if(id==='p5-close')document.getElementById('p5-dialog')?.close();});
+
+// Phase 6 local diagnostic UI.
+document.addEventListener('DOMContentLoaded',()=>{const el=document.getElementById('p6-diagnostics');el?.addEventListener('toggle',()=>{if(el.open)p6RenderDiagnostics_();});document.getElementById('p6-update')?.addEventListener('click',p6RenderDiagnostics_);});
+
+/* Phase 7: isolated appearance controller; never touches league state or API. */
+(()=>{const root=document.documentElement,key='ZENNI_FANTASY_APPEARANCE_V1',dialog=document.getElementById('p7-dialog'),open=document.getElementById('p7-open');if(!dialog||!open)return;const options=[...dialog.querySelectorAll('[data-p7-choice]')],status=document.getElementById('p7-status'),current=document.getElementById('p7-current');const valid=id=>options.some(b=>b.dataset.p7Choice===id);function apply(id,save=false){if(!valid(id))id='original';root.dataset.p7Theme=id;let name='Original Zenni';for(const b of options){const selected=b.dataset.p7Choice===id;b.setAttribute('aria-pressed',String(selected));if(selected)name=b.querySelector('strong').textContent;}current.textContent=name;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=getComputedStyle(root).getPropertyValue('--bg').trim();if(save){try{localStorage.setItem(key,id);status.textContent=name+' saved';}catch(e){status.textContent=name+' applied for this visit';}}}apply(root.dataset.p7Theme);open.addEventListener('click',()=>{status.textContent='';if(!dialog.open)dialog.showModal();});for(const b of options)b.addEventListener('click',()=>apply(b.dataset.p7Choice,true));document.getElementById('p7-reset').addEventListener('click',()=>apply('original',true));for(const id of ['p7-close','p7-done'])document.getElementById(id).addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>open.focus());window.addEventListener('storage',e=>{if(e.key===key)apply(e.newValue);});})();
+
+/* Phase 8 — read-only Legacy Center, fetched only when opened. */
+const p8UI={data:null,busy:false,at:0};
+function p8Stats_(s){
+ const eligible=(s?.teams||[]).filter(t=>t.eligible),map=new Map(eligible.map(t=>[t.id,{...t,w:0,l:0,t:0,pf:0,n:0,streak:0,best:0,last:0}]));
+ let high=null,margin=null;const rival=new Map();
+ for(const week of [...(s?.weeks||[])].sort((a,b)=>a.week-b.week))for(const g of week.games){
+  for(const [id,score,side] of [[g.home,g.hs,'HOME'],[g.away,g.as,'AWAY']]){const r=map.get(id);if(!r||typeof score!=='number')continue;const win=g.win===side,tie=g.win==='TIE';r.n++;r.pf+=score;if(win){r.w++;r.streak=r.last===week.week-1?r.streak+1:1;r.best=Math.max(r.best,r.streak);}else{r.streak=0;tie?r.t++:r.l++;}r.last=week.week;if(!high||score>high.score)high={name:r.name,score,week:week.week};}
+  if(!map.has(g.home)||!map.has(g.away)||typeof g.hs!=='number'||typeof g.as!=='number')continue;
+  const a=Math.min(g.home,g.away),b=Math.max(g.home,g.away),key=`${a}:${b}`;let r=rival.get(key);if(!r){r={a,b,aw:0,bw:0,ties:0,n:0};rival.set(key,r);}r.n++;const winner=g.win==='HOME'?g.home:g.win==='AWAY'?g.away:null;if(winner===a)r.aw++;else if(winner===b)r.bw++;else r.ties++;
+  const gap=Math.abs(g.hs-g.as);if(winner&&(!margin||gap>margin.score))margin={name:map.get(winner).name,score:gap,week:week.week};
+ }
+ const teams=[...map.values()].sort((a,b)=>b.w-a.w||b.pf-a.pf);const streak=teams.reduce((best,t)=>!best||t.best>best.best?t:best,null);return {teams,high,margin,streak:streak?.best?streak:null,rival:[...rival.values()].sort((a,b)=>b.n-a.n||a.a-b.a||a.b-b.b)};
+}
+function p8Career_(d){const rows=new Map();for(const m of d.managers||[]){const s=d.seasons.find(x=>x.season===m.season),c=d.champions.find(x=>x.season===m.season),t=p8Stats_(s).teams.find(x=>x.id===m.id);if(!t&&!c?.teams.some(x=>x.id===m.id&&x.eligible))continue;let r=rows.get(m.key);if(!r){r={name:m.name,w:0,l:0,t:0,n:0,seasons:0,champ:0,playoffs:0};rows.set(m.key,r);}r.seasons++;if(t){r.w+=t.w;r.l+=t.l;r.t+=t.t;r.n+=t.n;}if(c){if(c.id===m.id)r.champ++;if(c.rounds[0].some(g=>g.home===m.id||g.away===m.id))r.playoffs++;}}return [...rows.values()].sort((a,b)=>b.champ-a.champ||b.w-a.w);}
+function p8AllRecords_(d){const all=d.seasons.map(s=>({year:s.season,...p8Stats_(s)}));const best=(key,value)=>all.reduce((r,s)=>{const x=s[key];return x&&(!r||value(x)>value(r))?{...x,year:s.year}:r;},null);return {high:best('high',x=>x.score),margin:best('margin',x=>x.score),streak:best('streak',x=>x.best)};}
+function p8CareerRivals_(d){const mappings=new Map((d.managers||[]).map(m=>[`${m.season}:${m.id}`,m]));const out=new Map();for(const s of d.seasons){for(const r of p8Stats_(s).rival){const a=mappings.get(`${s.season}:${r.a}`),b=mappings.get(`${s.season}:${r.b}`);if(!a||!b||a.key===b.key)continue;const flip=a.key>b.key,x=flip?b:a,y=flip?a:b,key=JSON.stringify([x.key,y.key]);let v=out.get(key);if(!v){v={a:x.name,b:y.name,aw:0,bw:0,ties:0,n:0};out.set(key,v);}v.aw+=flip?r.bw:r.aw;v.bw+=flip?r.aw:r.bw;v.ties+=r.ties;v.n+=r.n;}}return [...out.values()].sort((a,b)=>b.n-a.n);}
+function p8Logo_(t){const name=String(t?.name||'?'),url=String(t?.logo||'');return `<span class="p8-logo">${/^https?:\/\//i.test(url)?`<img src="${escapeHtml(url)}" alt="" loading="lazy">`:escapeHtml(name.split(/\s+/).map(w=>w[0]).join('').slice(0,2))}</span>`;}
+function p81RenderBase_(){
+ const d=p8UI.data,host=document.getElementById('p8-content'),select=document.getElementById('p8-season');if(!d||!host||!select)return;
+ const year=Number(select.value)||d.currentSeason,s=d.seasons.find(x=>x.season===year),c=d.champions.find(x=>x.season===year),manual=d.manual.filter(x=>x.season===year),stats=p8Stats_(s),name=id=>s?.teams.find(t=>t.id===id)?.name||`Team ${id}`,ct=c?.teams.find(t=>t.id===c.id),rt=c?.teams.find(t=>t.id===c.runner),e=escapeHtml,fmt=n=>Number(n).toFixed(2),metric=(label,r,detail)=>`<article class="p8-record"><small>${e(label)}</small><strong>${r?e(detail(r)):'—'}</strong><span>${r?e(r.name):'Awaiting evidence'}</span>${r?.week?`<small>Week ${r.week}</small>`:''}${r?.year?`<small>Season ${r.year}</small>`:''}</article>`;
+ const career=p8Career_(d),all=p8AllRecords_(d),careerRivals=p8CareerRivals_(d);
+ const wall=[...d.champions.map(x=>({season:x.season,name:x.teams.find(t=>t.id===x.id)?.name||`Team ${x.id}`,team:x.teams.find(t=>t.id===x.id),detail:`${fmt(x.score)} – ${fmt(x.runnerScore)} · ${x.evidence?"ESPN summary / final ranks reconciled":"ESPN verified"}`})),...d.manual.filter(x=>x.award==='Champion').map(x=>({season:x.season,name:x.winner,detail:`Commissioner-entered · ${x.notes}`}))].sort((a,b)=>b.season-a.season);
+ const panel=(title,body)=>`<section class="p8-panel"><h3>${title}</h3>${body}</section>`,table=(headers,rows)=>`<div class="p8-table-wrap"><table><thead><tr>${headers.map(h=>`<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${e(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ const empty='<p class="p8-muted">No verified records available yet.</p>';
+ host.innerHTML=`<div class="p8-metrics"><article><small>Selected season</small><strong>${year}</strong></article><article><small>Verified regular weeks</small><strong>${s?`${s.weeks.length}/${s.end}`:'—'}</strong></article><article><small>Archived champions</small><strong>${d.champions.length}</strong></article><article><small>Archive</small><strong>${d.archiveReady?'Ready':'Setup needed'}</strong></article></div>${d.warning?`<p class="p8-warning">${e(d.warning)}</p>`:''}${(d.championConflicts||[]).map(x=>`<p class="p8-warning">${x.season}: ${e(x.reason)}</p>`).join('')}
+ ${panel('Wall of Champions',wall.length?`<div class="p8-wall">${wall.map(x=>`<article>${p8Logo_(x.team||{name:x.name})}<small>${x.season} · ZENNI CUP</small><strong>${e(x.name)}</strong><span>${e(x.detail)}</span></article>`).join('')}</div>`:empty)}
+ ${panel(`${year} Championship`,c?`<div class="p8-champion">${p8Logo_(ct)}<div><small>${c.evidence?"ESPN FINAL RANK CONFIRMED":"VERIFIED CHAMPION"}</small><h3>${e(ct?.name||'Champion')}</h3><strong>${fmt(c.score)} – ${fmt(c.runnerScore)}</strong><p>Runner-up: ${e(rt?.name||'Runner-up')} · Three playoff victories</p><p class="p8-muted">${e(c.source||'')}</p></div></div>`:'<p class="p8-muted">No ESPN-verified championship archived for this season.</p>')}
+ ${panel('League Records · selected season',`<p class="p8-muted">Records are based only on verified regular-season weeks. Gaps break winning streaks. BYE scores are excluded from margins and rivalries.</p><div class="p8-records">${metric('Highest weekly score',stats.high,r=>fmt(r.score))}${metric('Biggest eligible-team victory',stats.margin,r=>fmt(r.score))}${metric('Longest verified win streak',stats.streak,r=>`${r.best} games`)}</div>`)}
+ ${panel('All-time records · available evidence',`<p class="p8-muted">Across seasons with captured regular-season evidence, not necessarily the entire league history.</p><div class="p8-records">${metric('Highest weekly score',all.high,r=>fmt(r.score))}${metric('Biggest eligible-team victory',all.margin,r=>fmt(r.score))}${metric('Longest verified win streak',all.streak,r=>`${r.best} games`)}</div>`)}
+ ${panel('Manager Legacy · mapped careers',career.length?`<p class="p8-muted">Only commissioner-mapped identities and available verified games. Playoff appearances and titles require an archived championship path.</p>`+table(['Manager','Mapped seasons','W','L','T','Verified games','Playoffs','Titles'],career.map(r=>[r.name,r.seasons,r.w,r.l,r.t,r.n,r.playoffs,r.champ])):'<p class="p8-muted">No manager identities mapped yet. Add stable manager keys in LEAGUE_LEGACY_MANAGERS_V1 to link seasons without guessing ownership.</p>')}
+ ${panel('Team Legacy · regular season',stats.teams.length?table(['Team','W','L','T','PF','Verified games'],stats.teams.map(t=>[t.name,t.w,t.l,t.t,fmt(t.pf),t.n])):empty)}
+ ${panel('ESPN standings snapshot',s?.standings?.length?`<p class="p8-muted">Captured ${e(s.capturedAt)} · ESPN snapshot, not a reconstructed final ranking.</p>`+table(['Rank','Team','W','L','T','PF'],s.standings.map(t=>[t.rank??'—',name(t.id),t.wins,t.losses,t.ties,fmt(t.pf)])):empty)}
+ ${panel('Awards History',manual.length?table(['Award','Winner','Source / notes'],manual.map(x=>[x.award,x.winner,`Commissioner-entered · ${x.notes}`])):'<p class="p8-muted">No commissioner-entered awards for this season. Provisional Season Honors rankings are never archived as official winners.</p>')}
+ ${panel('Historic Rivalries · selected season',stats.rival.length?table(['Team A','Team B','A wins','B wins','Ties','Games'],stats.rival.map(r=>[name(r.a),name(r.b),r.aw,r.bw,r.ties,r.n])):empty)}
+ ${panel('All-time mapped rivalries',careerRivals.length?table(['Manager A','Manager B','A wins','B wins','Ties','Verified games'],careerRivals.map(r=>[r.a,r.b,r.aw,r.bw,r.ties,r.n])):'<p class="p8-muted">Map both managers to stable identity keys to connect rivalries across seasons.</p>')}
+ ${panel('Evidence & coverage',s?`<p class="p8-muted">${e(s.source)}. Missing regular weeks: ${s.missing.length?e(s.missing.join(', ')):'None'}. Team IDs are season-specific; cross-season manager totals are not inferred.</p><div class="p8-weeks">${Array.from({length:s.end},(_,i)=>i+1).map(w=>`<span class="${s.weeks.some(x=>x.week===w)?'p8-ok':''}">WK ${w} · ${s.weeks.some(x=>x.week===w)?'Verified':'Pending'}</span>`).join('')}</div>`:empty)}`;
+}
+async function p8Load_(force=false){if(p8UI.busy)return;if(!force&&p8UI.data&&Date.now()-p8UI.at<300000){p8Render_();return;}const status=document.getElementById('p8-status'),select=document.getElementById('p8-season'),button=document.getElementById('p8-refresh');if(!status||!select)return;p8UI.busy=true;button.disabled=true;status.textContent='Loading league history…';try{const d=await api_('legacy');if(!d?.ok||!Array.isArray(d.seasons)||!Array.isArray(d.champions)||!Array.isArray(d.manual)||!Number.isInteger(d.currentSeason))throw Error(d?.error||'Invalid legacy response');p8UI.data=d;p8UI.at=Date.now();const old=Number(select.value),years=[...new Set([d.currentSeason,...d.seasons.map(x=>x.season),...d.champions.map(x=>x.season),...d.manual.map(x=>x.season)])].sort((a,b)=>b-a);select.replaceChildren(...years.map(y=>{const o=document.createElement('option');o.value=y;o.textContent=y;return o;}));select.value=years.includes(old)?old:d.currentSeason;select.disabled=false;p8Render_();status.textContent='History loaded · read-only';}catch(e){status.textContent='History unavailable: '+e.message+(p8UI.data?' · showing last loaded history':'');}finally{p8UI.busy=false;button.disabled=false;}}
+document.addEventListener('click',e=>{if(e.target.closest('#p8-refresh'))p8Load_(true);});document.addEventListener('change',e=>{if(e.target.id==='p8-season')p8Render_();});
+
+/* Phase 8.1 — focused museum navigation and evidence-aware comparison. */
+const p81UI={section:'Overview',a:0,b:0};
+function p81ShowSection_(){const host=document.getElementById('p8-content');if(!host)return;for(const p of host.querySelectorAll('[data-p81-section]'))p.hidden=!p.dataset.p81Section.split('|').includes(p81UI.section);for(const b of host.querySelectorAll('[data-p81-tab]'))b.setAttribute('aria-pressed',String(b.dataset.p81Tab===p81UI.section));}
+function p81Rival_(){const d=p8UI.data,s=d?.seasons.find(x=>x.season===Number(document.getElementById('p8-season')?.value)),a=document.getElementById('p81-a'),b=document.getElementById('p81-b'),out=document.getElementById('p81-rival-result');if(!s||!a||!b||!out)return;p81UI.a=Number(a.value);p81UI.b=Number(b.value);const ta=s.teams.find(t=>t.id===p81UI.a),tb=s.teams.find(t=>t.id===p81UI.b);if(!ta||!tb||ta.id===tb.id){out.textContent='Select two different teams.';return;}const stats=p8Stats_(s),r=stats.rival.find(x=>x.a===Math.min(ta.id,tb.id)&&x.b===Math.max(ta.id,tb.id));const aw=r?(r.a===ta.id?r.aw:r.bw):0,bw=r?(r.a===ta.id?r.bw:r.aw):0;out.innerHTML=`<div class="p81-duel"><div>${p8Logo_(ta)}<strong>${escapeHtml(ta.name)}</strong><b>${aw}</b></div><div><small>VERIFIED MEETINGS</small><b>${r?.n||0}</b><small>${r?.ties||0} ties</small></div><div>${p8Logo_(tb)}<strong>${escapeHtml(tb.name)}</strong><b>${bw}</b></div></div><p class="p8-muted">${s.weeks.length}/${s.end} regular weeks archived. Unverified meetings are not counted.</p>`;}
+function p8Render_(){
+ p81RenderBase_();const host=document.getElementById('p8-content'),d=p8UI.data;if(!host||!d)return;const s=d.seasons.find(x=>x.season===Number(document.getElementById('p8-season')?.value));
+ const panels=[...host.querySelectorAll(':scope > .p8-panel')];const groups=['Champions','Champions','Records','Records','Team History','Team History','Team History','Awards','Rivalries','Rivalries','Overview'];panels.forEach((p,i)=>{p.dataset.p81Section=groups[i]||'Overview';if([4,5,6,8,9].includes(i)){const h=p.querySelector('h3');if(h){const det=document.createElement('details');det.open=i===5||i===8;const sum=document.createElement('summary');sum.textContent=h.textContent;h.remove();det.append(sum,...Array.from(p.childNodes));p.append(det);}}});
+ const nav=document.createElement('nav');nav.className='p81-nav';nav.setAttribute('aria-label','Legacy sections');nav.innerHTML=['Overview','Champions','Team History','Records','Rivalries','Awards'].map(x=>`<button type="button" data-p81-tab="${x}" aria-pressed="false">${x}</button>`).join('');host.prepend(nav);
+ if(s){const stats=p8Stats_(s),eligible=s.teams.filter(t=>t.eligible),official=(s.standings||[]).filter(t=>eligible.some(x=>x.id===t.id)),best=official.slice().sort((a,b)=>b.wins-a.wins||a.losses-b.losses||b.pf-a.pf)[0],pf=official.slice().sort((a,b)=>b.pf-a.pf)[0],team=id=>eligible.find(t=>t.id===id),expected=Math.max(0,...official.map(t=>Number(t.wins)+Number(t.losses)+Number(t.ties||0))),complete=expected>0&&s.weeks.length===expected&&official.length===eligible.length&&official.every(t=>{const v=stats.teams.find(x=>x.id===t.id);return v&&v.w===Number(t.wins)&&v.l===Number(t.losses)&&v.t===Number(t.ties||0)&&Math.abs(v.pf-Number(t.pf))<.011;});
+ const overview=document.createElement('section');overview.className='p8-panel';overview.dataset.p81Section='Overview';const card=(label,r,val)=>r?`<article>${p8Logo_(team(r.id))}<small>${label}</small><strong>${escapeHtml(team(r.id)?.name||'Team')}</strong><b>${escapeHtml(val)}</b></article>`:'';overview.innerHTML=`<h3>Season leaders · ESPN snapshot</h3><div class="p81-leaders">${card('Best record',best,best?`${best.wins}–${best.losses}${best.ties?'–'+best.ties:''}`:'')}${card('Most points',pf,pf?Number(pf.pf).toFixed(2):'')}</div><h3>Historical reconciliation</h3><p class="p8-muted">${s.weeks.length}/${expected||s.end} games reflected in the ESPN snapshot archived per team (season target ${s.end}). ${complete?'All eligible records and points reconcile.':'Partial or unreconciled history — records and rivalries are provisional.'}</p><div class="p81-track"><i style="width:${Math.min(100,s.weeks.length/s.end*100)}%"></i></div><p class="p8-muted">Missing weeks: ${escapeHtml(s.missing.join(', ')||'None')}. ${s.season===d.currentSeason?'Run recoverLeagueLegacyMissingWeeks in Apps Script, then captureLeagueLegacy and refresh history.':'Historical import is read-only in this dashboard.'}</p>`;nav.after(overview);
+ const rival=document.createElement('section');rival.className='p8-panel';rival.dataset.p81Section='Rivalries';const opts=eligible.map(t=>`<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');rival.innerHTML=`<h3>Rivalry matchup</h3><div class="p81-selects"><label>Team A<select id="p81-a">${opts}</select></label><label>Team B<select id="p81-b">${opts}</select></label></div><div id="p81-rival-result"></div>`;host.insertBefore(rival,panels[8]||null);const a=rival.querySelector('#p81-a'),b=rival.querySelector('#p81-b');a.value=eligible.some(t=>t.id===p81UI.a)?p81UI.a:eligible[0]?.id;b.value=eligible.some(t=>t.id===p81UI.b)?p81UI.b:eligible[1]?.id;p81Rival_();
+ const teamPanel=panels[5];if(teamPanel){const gallery=document.createElement('div');gallery.className='p81-leaders';gallery.innerHTML=stats.teams.map(t=>`<article>${p8Logo_(t)}<strong>${escapeHtml(t.name)}</strong><b>${t.w}–${t.l}${t.t?'–'+t.t:''}</b><small>${t.n} verified games · ${t.pf.toFixed(2)} PF</small></article>`).join('');teamPanel.prepend(gallery);}
+ }p81ShowSection_();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p81-tab]');if(b){p81UI.section=b.dataset.p81Tab;p81ShowSection_();}});document.addEventListener('change',e=>{if(['p81-a','p81-b'].includes(e.target.id))p81Rival_();});
+
+/* Phase 8.4B — show imported postseason and historical source coverage. */
+const p84bRenderOriginal_=p8Render_;
+p8Render_=function(){p84bRenderOriginal_();const host=document.getElementById('p8-content'),d=p8UI.data,s=d?.seasons.find(x=>x.season===Number(document.getElementById('p8-season')?.value));if(!host||!s?.evidence)return;const e=escapeHtml,team=id=>s.teams.find(t=>t.id===id),c=d.champions.find(x=>x.season===s.season);const panel=document.createElement('section');panel.className='p8-panel';panel.dataset.p81Section='Overview|Champions';panel.innerHTML=`<h3>Historical source verification</h3><p class="p8-muted">${e(s.source)}. Boxscore final coverage is ${s.evidence.boxscoreFinalMatches}/${s.evidence.boxscoreExpected}; aggregate reconciliation is not independent game-by-game verification.</p>`;host.append(panel);if(c){const path=document.createElement('section');path.className='p8-panel';path.dataset.p81Section='Champions';path.innerHTML='<h3>Championship journey</h3><div class="p81-leaders">'+c.rounds.map((r,i)=>{const g=r.find(x=>x.home===c.id||x.away===c.id);if(!g)return '';const h=g.home===c.id,opp=team(h?g.away:g.home);return `<article>${p8Logo_(opp)}<small>${['Quarterfinals','Semifinals','Championship'][i]} · Week ${g.week}</small><strong>${e(opp?.name||'Opponent')}</strong><b>${(h?g.hs:g.as).toFixed(2)} – ${(h?g.as:g.hs).toFixed(2)}</b></article>`;}).join('')+'</div>';host.append(path);}p81ShowSection_();};
+
+/* Phase 8.4C — career profiles from explicit season/manager mappings. */
+function p84cCareers_(d){
+ const out=new Map(),slots=new Set(),keys=new Set();
+ for(const m of d.managers||[]){const slot=`${m.season}:${m.id}`,key=`${m.season}:${m.key}`;if(slots.has(slot)||keys.has(key))throw Error('Duplicate manager mapping');slots.add(slot);keys.add(key);
+ const s=d.seasons.find(x=>x.season===m.season),t=p8Stats_(s).teams.find(x=>x.id===m.id);if(!t)continue;
+ const c=d.champions.find(x=>x.season===m.season),games=Array.isArray(s.postseason)?s.postseason.flatMap(w=>w.games||[]):(c?.rounds||[]).flat();
+ const playoff=games.filter(g=>g.tier==='WINNERS_BRACKET'&&(g.home===m.id||g.away===m.id));const pw=playoff.filter(g=>g.win===(g.home===m.id?'HOME':'AWAY')).length,pt=playoff.filter(g=>g.win==='TIE').length;
+ const v={year:s.season,team:t,w:t.w,l:t.l,t:t.t,pf:t.pf,n:t.n,end:s.end,pw,pl:playoff.length-pw-pt,pt,playoffKnown:!!c||Array.isArray(s.postseason),champ:c?.id===m.id,source:s.source||'Archived evidence'};
+ let r=out.get(m.key);if(!r){r={key:m.key,name:m.name,history:[]};out.set(m.key,r);}r.history.push(v);
+ }
+ return [...out.values()].map(r=>{r.history.sort((a,b)=>b.year-a.year);r.name=(d.managers||[]).find(m=>m.key===r.key&&m.season===r.history[0].year)?.name||r.name;for(const k of ['w','l','t','pf','n','pw','pl','pt'])r[k]=r.history.reduce((a,s)=>a+s[k],0);r.champ=r.history.filter(s=>s.champ).length;r.appearances=r.history.filter(s=>s.pw+s.pl+s.pt>0).length;r.pct=r.n?(r.w+.5*r.t)/r.n:0;return r;}).sort((a,b)=>b.champ-a.champ||b.w-a.w||b.pf-a.pf||a.name.localeCompare(b.name));
+}
+const p84cUI={key:'',sort:'titles'};
+function p84cProfile_(){const panel=document.getElementById('p84c-careers');if(!panel||!p8UI.data)return;const d=p8UI.data,e=escapeHtml,fmt=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});let rows;try{rows=p84cCareers_(d);}catch(err){panel.textContent=err.message;return;}const mapped=rows.reduce((n,r)=>n+r.history.length,0),eligible=d.seasons.reduce((n,s)=>n+s.teams.filter(t=>t.eligible).length,0);const order=p84cUI.sort==='pf'?(a,b)=>b.pf-a.pf:p84cUI.sort==='pct'?(a,b)=>b.pct-a.pct||b.n-a.n:p84cUI.sort==='wins'?(a,b)=>b.w-a.w:(a,b)=>b.champ-a.champ||b.w-a.w;rows.sort(order);const r=rows.find(x=>x.key===p84cUI.key)||rows[0];if(r)p84cUI.key=r.key;
+ const rec=(w,l,t)=>`${w}–${l}${t?'–'+t:''}`;const cell=(a,b)=>`<article class="p8-record"><small>${e(a)}</small><strong>${e(b)}</strong></article>`;
+ panel.innerHTML=`<h3>All-time Manager Legacy</h3><p class="p8-muted">${mapped}/${eligible} eligible season-team identities mapped. Regular-season statistics use archived games only; current season may be incomplete. Playoff totals count championship bracket games only, not consolation. Owner mapping assumes the recorded primary owner managed the season; commissioner review is required for transfers or co-owners.</p>${!r?'<p class="p8-muted">Run previewLeagueManagerLegacy and mapLeagueHistoricalManagers in Apps Script.</p>':`<div class="p81-selects"><label>Manager<select id="p84c-manager">${rows.map(x=>`<option value="${e(x.key)}" ${x.key===r.key?'selected':''}>${e(x.name)}</option>`).join('')}</select></label><label>Rank by<select id="p84c-sort">${[['titles','Championships'],['wins','Wins'],['pct','Win percentage'],['pf','Points for']].map(([k,v])=>`<option value="${k}" ${p84cUI.sort===k?'selected':''}>${v}</option>`).join('')}</select></label></div><div class="p8-champion">${p8Logo_(r.history[0].team)}<div><small>CAREER PROFILE</small><h3>${e(r.name)}</h3><p>${r.champ} championship${r.champ===1?'':'s'} · ${r.history.length} mapped season(s)</p></div></div><div class="p8-records">${cell('Career record',rec(r.w,r.l,r.t))}${cell('Win percentage',(r.pct*100).toFixed(2)+'%')}${cell('Regular-season PF',fmt(r.pf))}${cell('Championships',String(r.champ))}${cell('Archived playoff record',r.history.some(s=>s.playoffKnown)?rec(r.pw,r.pl,r.pt):'Pending')}${cell('Verified playoff appearances',String(r.appearances))}</div><h3>Season history & achievements</h3><div class="p81-leaders">${r.history.map(s=>`<article>${p8Logo_(s.team)}<small>${s.year} · ${s.n}/${s.end} regular games</small><strong>${e(s.team.name)}</strong><b>${rec(s.w,s.l,s.t)}</b><span>${fmt(s.pf)} PF</span><small>${s.champ?'CHAMPION · ':''}${s.w>=10?'10+ WINS · ':''}${s.playoffKnown?'Playoffs '+rec(s.pw,s.pl,s.pt):'Playoff evidence pending'}</small><small>${e(s.source)}</small></article>`).join('')}</div><h3>Career leaderboard</h3><div class="p8-table-wrap"><table><thead><tr><th>Manager</th><th>W–L–T</th><th>Win %</th><th>PF</th><th>Titles</th><th>Seasons</th></tr></thead><tbody>${rows.map(x=>`<tr><td><button type="button" data-p84c-key="${e(x.key)}">${e(x.name)}</button></td><td>${rec(x.w,x.l,x.t)}</td><td>${(x.pct*100).toFixed(2)}%</td><td>${fmt(x.pf)}</td><td>${x.champ}</td><td>${x.history.length}</td></tr>`).join('')}</tbody></table></div>`}`;
+}
+const p84cRenderPrevious_=p8Render_;
+p8Render_=function(){p84cRenderPrevious_();const host=document.getElementById('p8-content'),nav=host?.querySelector('.p81-nav');if(!nav)return;const btn=document.createElement('button');btn.type='button';btn.dataset.p81Tab='Managers';btn.textContent='Managers';nav.append(btn);const panel=document.createElement('section');panel.className='p8-panel';panel.id='p84c-careers';panel.dataset.p81Section='Managers';host.append(panel);p84cProfile_();p81ShowSection_();};
+document.addEventListener('change',ev=>{if(ev.target.id==='p84c-manager'){p84cUI.key=ev.target.value;p84cProfile_();}if(ev.target.id==='p84c-sort'){p84cUI.sort=ev.target.value;p84cProfile_();}});
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-p84c-key]');if(b){p84cUI.key=b.dataset.p84cKey;p84cProfile_();}});
+/* Phase 8.4D — archive-only cross-season rivalries. */
+function p84dIndex_(d){
+ const slots=new Map(), managers=new Map(), seasonKeys=new Set(), games=[], seen=new Map();
+ for(const s of d.seasons||[]){if(seasonKeys.has(s.season))throw Error('Duplicate season archive');seasonKeys.add(s.season);}
+ const used=new Set();
+ for(const m of d.managers||[]){const s=d.seasons.find(s=>s.season===m.season),t=s?.teams.find(t=>t.id===m.id&&t.eligible);if(!t)continue;const slot=`${m.season}:${m.id}`,owner=JSON.stringify([m.season,m.key]);if(slots.has(slot)||used.has(owner))throw Error('Ambiguous manager identity');used.add(owner);slots.set(slot,m);if(!managers.has(m.key)||managers.get(m.key).year<m.season)managers.set(m.key,{key:m.key,name:m.name,team:t,year:m.season});}
+ for(const s of d.seasons||[]){const c=(d.champions||[]).find(c=>c.season===s.season),post=Array.isArray(s.postseason)?s.postseason.flatMap(w=>w.games||[]):(c?.rounds||[]).flat();
+ for(const [kind,rows] of [['regular',(s.weeks||[]).flatMap(w=>w.games||[])],['post',post]])for(const g of rows){
+ const h=slots.get(`${s.season}:${g.home}`),a=slots.get(`${s.season}:${g.away}`);if(!h||!a)continue;if(h.key===a.key)throw Error('Self matchup in mapped archive');
+ const equal=g.hs===g.as,decision=s.evidence?.equalScoreDecisions?.find(x=>x.id===g.id&&x.week===g.week&&x.winner===g.win&&x.homeScore===g.hs&&x.awayScore===g.as);
+ if(!Number.isInteger(g.id)||!Number.isInteger(g.week)||!Number.isFinite(g.hs)||!Number.isFinite(g.as)||(!g.hs&&!g.as)||!['HOME','AWAY','TIE'].includes(g.win)||g.win!==(g.hs>g.as?'HOME':g.as>g.hs?'AWAY':'TIE')&&!(equal&&decision))throw Error(`Invalid archived matchup ${s.season}/${g.id}`);
+ if((kind==='regular')!==(g.week<=s.end))throw Error('Archive period conflict');
+ const k=`${s.season}:${g.id}`,signature=JSON.stringify([kind,g.week,g.home,g.away,g.hs,g.as,g.win,g.tier]);if(seen.has(k)){if(seen.get(k)!==signature)throw Error('Conflicting duplicate matchup');continue;}seen.set(k,signature);
+ games.push({...g,year:s.season,kind:kind==='regular'?'regular':g.tier==='WINNERS_BRACKET'?'championship':'consolation',hk:h.key,ak:a.key,hn:s.teams.find(t=>t.id===g.home).name,an:s.teams.find(t=>t.id===g.away).name,decision,source:s.source||'Archived evidence'});
+ }}return {managers:[...managers.values()].sort((a,b)=>a.name.localeCompare(b.name)),games};
+}
+function p84dFilter_(g,filter){return filter==='all'||filter===g.kind||filter==='post'&&g.kind!=='regular';}
+function p84dSeries_(games,a,b,filter='all'){
+ const rows=games.filter(g=>p84dFilter_(g,filter)&&((g.hk===a&&g.ak===b)||(g.hk===b&&g.ak===a))).sort((x,y)=>x.year-y.year||x.week-y.week||x.id-y.id).map(g=>{const h=g.hk===a;return {...g,ap:h?g.hs:g.as,bp:h?g.as:g.hs,aname:h?g.hn:g.an,bname:h?g.an:g.hn,result:g.win==='TIE'?'T':g.win===(h?'HOME':'AWAY')?'A':'B'};});
+ const aw=rows.filter(g=>g.result==='A').length,bw=rows.filter(g=>g.result==='B').length,n=rows.length,last=rows[n-1];let streak=0;for(let i=n-1;i>=0&&rows[i].result===last?.result;i--)streak++;
+ const biggest=rows.reduce((v,g)=>g.result!=='T'&&(!v||Math.abs(g.ap-g.bp)>Math.abs(v.ap-v.bp))?g:v,null);
+ return {rows,aw,bw,t:n-aw-bw,n,avgA:n?rows.reduce((v,g)=>v+g.ap,0)/n:null,avgB:n?rows.reduce((v,g)=>v+g.bp,0)/n:null,avgMargin:n?rows.reduce((v,g)=>v+Math.abs(g.ap-g.bp),0)/n:null,biggest,last,streak,post:rows.filter(g=>g.kind!=='regular').length};
+}
+const p84dUI={a:'',b:'',filter:'all'};
+function p84dRender_(){const host=document.getElementById('p84d-rivals');if(!host)return;const e=escapeHtml,fmt=x=>x==null?'—':x.toFixed(2);let idx;try{idx=p84dIndex_(p8UI.data);}catch(err){host.textContent='Rivalry archive validation: '+err.message;return;}const m=idx.managers;if(m.length<2){host.textContent='At least two mapped managers are required.';return;}const a=m.find(x=>x.key===p84dUI.a)||m.find(x=>x.name==='Main Event Dante')||m[0],b=m.find(x=>x.key===p84dUI.b&&x.key!==a.key)||m.find(x=>x.key!==a.key&&x.name.toLowerCase()==='iambad2')||m.find(x=>x.key!==a.key);p84dUI.a=a.key;p84dUI.b=b.key;const s=p84dSeries_(idx.games,a.key,b.key,p84dUI.filter),opts=(selected,other)=>m.map(x=>`<option value="${e(x.key)}" ${x.key===selected?'selected':''} ${x.key===other?'disabled':''}>${e(x.name)}</option>`).join(''),label=g=>g.kind==='regular'?'Regular season':g.kind==='championship'?'Championship bracket':'Consolation / other postseason',winner=g=>g.result==='A'?g.aname:g.result==='B'?g.bname:'Tie',metric=(k,v)=>`<article class="p8-record"><small>${e(k)}</small><strong>${e(String(v))}</strong></article>`;
+ const pairs=[];for(let i=0;i<m.length;i++)for(let j=i+1;j<m.length;j++){const r=p84dSeries_(idx.games,m[i].key,m[j].key,p84dUI.filter);if(r.n>=2)pairs.push({a:m[i],b:m[j],r});}const closest=pairs.slice().sort((x,y)=>x.r.avgMargin-y.r.avgMargin||y.r.n-x.r.n).slice(0,5),dominant=pairs.slice().sort((x,y)=>Math.max(y.r.aw,y.r.bw)/y.r.n-Math.max(x.r.aw,x.r.bw)/x.r.n||y.r.n-x.r.n).slice(0,5);const ranks=(rows,mode)=>rows.length?rows.map(x=>`<button class="p84d-pair" type="button" data-p84d-a="${e(x.a.key)}" data-p84d-b="${e(x.b.key)}"><span>${e(x.a.name)} vs ${e(x.b.name)}</span><b>${mode==='close'?fmt(x.r.avgMargin)+' avg margin':x.r.aw+'–'+x.r.bw+' · '+(Math.max(x.r.aw,x.r.bw)/x.r.n*100).toFixed(0)+'% win share'}</b><small>${x.r.n} meetings</small></button>`).join(''):'<p class="p8-muted">No series with at least two archived meetings.</p>';
+ host.innerHTML=`<header class="p84d-header"><small>ZENNI LEAGUE · ARCHIVED HISTORY</small><h3>All-Time Rivalry Center</h3><p>Every battle. Every season. Every victory.</p></header><p class="p8-muted">Across mapped managers and available archived games only. Season dropdown does not restrict this comparison. BYE and unmapped teams are excluded. ${e((p8UI.data.seasons||[]).map(x=>`${x.season}: ${x.weeks.length}/${x.end} regular weeks`).join(' · '))}. Postseason coverage: imported full seasons or archived championship paths only; missing meetings are not inferred.</p><div class="p81-selects"><label>Manager A<select id="p84d-a">${opts(a.key,b.key)}</select></label><label>Manager B<select id="p84d-b">${opts(b.key,a.key)}</select></label><label>Games<select id="p84d-filter">${[['all','All archived games'],['regular','Regular season'],['post','All postseason'],['championship','Championship bracket'],['consolation','Consolation / other postseason']].map(([k,v])=>`<option value="${k}" ${p84dUI.filter===k?'selected':''}>${v}</option>`).join('')}</select></label></div><div class="p81-duel p84d-duel"><div>${p8Logo_(a.team)}<strong>${e(a.name)}</strong><b>${s.aw}</b></div><div><small>ARCHIVED MEETINGS</small><b>${s.n}</b><small>${s.t} ties</small></div><div>${p8Logo_(b.team)}<strong>${e(b.name)}</strong><b>${s.bw}</b></div></div>${s.n?`<div class="p84d-bar" aria-label="Win distribution"><i style="flex:${s.aw}"></i><i style="flex:${s.t}"></i><i style="flex:${s.bw}"></i></div>`:''}<div class="p8-records">${metric('Average points · A',fmt(s.avgA))}${metric('Average points · B',fmt(s.avgB))}${metric('Average absolute margin',fmt(s.avgMargin))}${metric('Biggest victory',s.biggest?`${winner(s.biggest)} · ${fmt(Math.abs(s.biggest.ap-s.biggest.bp))}`:'—')}${metric('Current archived series streak',s.last?`${winner(s.last)} · ${s.streak} ${s.last.result==='T'?'ties':'wins'}`:'—')}${metric('Postseason meetings',s.post)}${metric('Last archived meeting',s.last?`${s.last.year} · Week ${s.last.week}`:'—')}</div><h3>Matchup timeline</h3>${s.n?`<div class="p8-table-wrap"><table><thead><tr><th>Season / week</th><th>Matchup</th><th>Score A – B</th><th>Official result</th><th>Evidence</th></tr></thead><tbody>${s.rows.slice().reverse().map(g=>`<tr><td>${g.year} / ${g.week}<br><small>${label(g)}</small></td><td>${e(g.aname)} vs ${e(g.bname)}</td><td>${fmt(g.ap)} – ${fmt(g.bp)}</td><td>${e(winner(g))}${g.decision?'<br><small>Bench-points decision · commissioner-confirmed rule</small>':''}</td><td><small>${e(g.decision?'Summary + scoped boxscore agree; bench totals '+(g.decision.benchVerified?'verified':'unavailable'):g.source)}</small></td></tr>`).join('')}</tbody></table></div>`:'<p class="p8-muted">No archived meetings for this selection. This does not establish that these managers never played.</p>'}<div class="p84d-ranks"><section><h3>Closest rivalries</h3><p class="p8-muted">Lowest average absolute margin · minimum 2 games</p>${ranks(closest,'close')}</section><section><h3>Most dominant rivalries</h3><p class="p8-muted">Highest one-sided win share · minimum 2 games</p>${ranks(dominant,'dominant')}</section></div>`;
+}
+const p84dPrevious_=p8Render_;
+p8Render_=function(){p84dPrevious_();const host=document.getElementById('p8-content');if(!host?.querySelector('.p81-nav'))return;const panel=document.createElement('section');panel.className='p8-panel';panel.id='p84d-rivals';panel.dataset.p81Section='Rivalries';const first=host.querySelector('[data-p81-section="Rivalries"]');host.insertBefore(panel,first||null);p84dRender_();p81ShowSection_();};
+document.addEventListener('change',e=>{if(e.target.id==='p84d-a')p84dUI.a=e.target.value;else if(e.target.id==='p84d-b')p84dUI.b=e.target.value;else if(e.target.id==='p84d-filter')p84dUI.filter=e.target.value;else return;p84dRender_();});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p84d-a]');if(b){p84dUI.a=b.dataset.p84dA;p84dUI.b=b.dataset.p84dB;p84dRender_();document.getElementById('p84d-rivals')?.scrollIntoView({block:'start'});}});
