@@ -3197,7 +3197,7 @@ function renderDraftDay() {
         <div class="draft-pick-number"><small>Pick</small><strong>${entry.pick}</strong></div>
         <img loading="lazy" decoding="async" class="draft-team-art ${teamIconClass(displayTeam)}" src="${escapeAttr(getTeamIcon(displayTeam))}" alt="${escapeAttr(displayTeam.name)} mascot" ${teamIconFallbackAttr(displayTeam)}>
         <div class="draft-team-copy">
-          <span>${isChampion ? 'Defending Champion' : '2026 Draft Position'}</span>
+          <span>${isChampion ? 'Defending Champion' : `${Number(state.league?.season||R10C_BROWSER_SEASON)} Draft Position`}</span>
           <h3>${escapeHtml(displayTeam.name || entry.teamName)}</h3>
           <p>${escapeHtml(ownerText(displayTeam))}</p>
         </div>
@@ -3360,7 +3360,7 @@ function renderDraftTeamRecap(picks) {
     <div class="draft-recap-header">
       <img src="${escapeAttr(getTeamIcon(displayTeam))}" alt="${escapeAttr(displayTeam.name)}" ${teamIconFallbackAttr(displayTeam)}>
       <div>
-        <span class="section-kicker">2026 Draft Recap</span>
+        <span class="section-kicker">${Number(state.league?.season||R10C_BROWSER_SEASON)} Draft Recap</span>
         <h3>${escapeHtml(displayTeam.name)}</h3>
         <p>${escapeHtml(ownerText(displayTeam))}</p>
       </div>
@@ -3535,7 +3535,7 @@ function renderChampionSpotlight() {
         <p>${escapeHtml(ownerText(champion))}</p>
       </div>
     </div>
-    <div class="spotlight-meta">2025 Zenni League Champion</div>
+    <div class="spotlight-meta">${escapeHtml(String(Number(state.league?.season ?? R10C_BROWSER_SEASON)-1))} Zenni League Champion</div>
     <div class="spotlight-footer">
       <span class="section-kicker">Defending Champion</span>
       <div class="spotlight-titlecount">
@@ -3680,7 +3680,7 @@ async function renderAllTimeTopStats_() {
     renderAwardsHero_();
     container.innerHTML = `
       <div class="performers-loading">
-        <strong>Building 2026 season record board...</strong>
+        <strong>Building ${Number(state.league?.season||R10C_BROWSER_SEASON)} season record board...</strong>
         <span>ALL · QB · RB · WR · TE · FLEX · K · D/ST</span>
       </div>
     `;
@@ -3758,7 +3758,7 @@ function renderAllTimePerformerLeaderboard_(container, playerPool, userAction) {
     <div class="performer-tabs" role="group" aria-label="Filter by position">
       ${categories.map(category => `<button class="performer-tab ${category === active ? 'is-active' : ''}" type="button" aria-pressed="${category === active ? 'true' : 'false'}" data-alltime-position="${category}">${tabLabel(category)}</button>`).join('')}
     </div>
-    <div class="performer-leaderboard-head"><span>${active === 'ALL' ? 'Top 5 Single-Game Performances' : `Top 5 ${tabLabel(active)} Performances`}</span><small>2026 season · starters only</small></div>
+    <div class="performer-leaderboard-head"><span>${active === 'ALL' ? 'Top 5 Single-Game Performances' : `Top 5 ${tabLabel(active)} Performances`}</span><small>${Number(state.league?.season||R10C_BROWSER_SEASON)} season · starters only</small></div>
     <div class="performer-leaderboard">
       ${leaders.length ? leaders.map((leader, index) => awardsRowHtml_(leader, index, max, { kind: 'season', badge: index === 0 ? 'Season Record' : '' })).join('') : `<div class="performers-empty compact"><strong>No qualifying records yet.</strong><span>Records appear after starter points are posted.</span></div>`}
     </div>`;
@@ -3979,7 +3979,7 @@ function renderAwardsHero_() {
   if (s.mode === 'empty') return plain(`★ WEEK ${s.week} · NO DATA`, 'No scoring recorded', 'ESPN returned no starter points for this week.');
   if (s.mode === 'error') return plain(records ? '★ SEASON RECORDS' : `★ WEEK ${s.week}`, 'Results unavailable', s.message || '');
   if (s.mode === 'none') return plain('★ SEASON RECORDS', 'No records yet', 'Records appear after starter points are posted.');
-  if (records) return plain('★ SEASON RECORDS', 'Loading season records…', 'Building the 2026 record book from every week played.');
+  if (records) return plain('★ SEASON RECORDS', 'Loading season records…', `Building the ${Number(state.league?.season||R10C_BROWSER_SEASON)} record book from every week played.`);
   return plain(`★ WEEK ${s.week || state.awardsWeek || 1}`, 'Loading weekly leader…', 'Waiting for ESPN starter data');
 }
 
@@ -9262,6 +9262,21 @@ function p8Career_(d){const rows=new Map();for(const m of d.managers||[]){const 
 function p8AllRecords_(d){const all=d.seasons.map(s=>({year:s.season,...p8Stats_(s)}));const best=(key,value)=>all.reduce((r,s)=>{const x=s[key];return x&&(!r||value(x)>value(r))?{...x,year:s.year}:r;},null);return {high:best('high',x=>x.score),margin:best('margin',x=>x.score),streak:best('streak',x=>x.best)};}
 function p8CareerRivals_(d){const mappings=new Map((d.managers||[]).map(m=>[`${m.season}:${m.id}`,m]));const out=new Map();for(const s of d.seasons){for(const r of p8Stats_(s).rival){const a=mappings.get(`${s.season}:${r.a}`),b=mappings.get(`${s.season}:${r.b}`);if(!a||!b||a.key===b.key)continue;const flip=a.key>b.key,x=flip?b:a,y=flip?a:b,key=JSON.stringify([x.key,y.key]);let v=out.get(key);if(!v){v={a:x.name,b:y.name,aw:0,bw:0,ties:0,n:0};out.set(key,v);}v.aw+=flip?r.bw:r.aw;v.bw+=flip?r.aw:r.bw;v.ties+=r.ties;v.n+=r.n;}}return [...out.values()].sort((a,b)=>b.n-a.n);}
 function p8Logo_(t){const name=String(t?.name||'?'),url=String(t?.logo||'');return `<span class="p8-logo">${/^https?:\/\//i.test(url)?`<img src="${escapeHtml(url)}" alt="" loading="lazy">`:escapeHtml(name.split(/\s+/).map(w=>w[0]).join('').slice(0,2))}</span>`;}
+/* V11 RC2A — archive-only awards presentation. No write operations. */
+function v11AwardRows_(d,year){
+ const season=(d.seasons||[]).find(s=>s.season===year),conflict=(d.championConflicts||[]).some(c=>c.season===year);
+ const champions=(d.champions||[]).filter(c=>c.season===year),c=champions.length===1&&!conflict?champions[0]:null;
+ const out=[];if(c){const t=(c.teams||[]).find(t=>t.id===c.id);out.push({award:'League Champion',winner:t?.name||`Team ${c.id}`,notes:`Championship final: ${Number(c.score).toFixed(2)} – ${Number(c.runnerScore).toFixed(2)}.`,source:'ESPN archived championship',teamId:c.id});}
+ const manual=(d.manual||[]).filter(a=>a.season===year);
+ for(const a of manual){if(a.award==='Champion'&&c)continue;const matches=(season?.teams||[]).filter(t=>t.name===a.winner&&t.eligible);out.push({award:a.award,winner:a.winner,notes:a.notes,source:'Commissioner-entered',teamId:matches.length===1?matches[0].id:null});}
+ return out;
+}
+function v11CareerAwards_(d,key){
+ const out=[];for(const year of new Set((d.seasons||[]).map(s=>s.season))){for(const a of v11AwardRows_(d,year)){if(a.teamId==null)continue;const matches=(d.managers||[]).filter(m=>m.season===year&&m.id===a.teamId);if(matches.length===1&&matches[0].key===key&&(d.managers||[]).filter(m=>m.season===year&&m.key===key).length===1)out.push({...a,year});}}
+ return out.sort((a,b)=>b.year-a.year);
+}
+function v11AwardCards_(rows){const e=escapeHtml;return rows.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;min-width:0">${rows.map(a=>`<article style="min-width:0;padding:20px;border:1px solid #a8874c;border-radius:14px;background:linear-gradient(150deg,rgba(196,153,65,.13),transparent 65%);display:flex;flex-direction:column;gap:10px"><span aria-hidden="true" style="font-size:30px;color:#d4aa58">${a.award==='League Champion'||a.award==='Champion'?'🏆':a.award==='MVP'?'★':a.award==='Comeback Manager'?'↗':'✦'}</span><small style="color:#d4aa58;font-weight:700;letter-spacing:.06em">${e(a.award)}${a.year?' · '+e(String(a.year)):''}</small><strong style="font-size:1.25rem;overflow-wrap:anywhere">${e(a.winner)}</strong><small class="p8-muted">${e(a.source)}</small><p style="margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.55">${e(a.notes||'No additional notes recorded.')}</p></article>`).join('')}</div>`:'<p class="p8-muted">No archived awards available for this selection.</p>';}
+
 function p81RenderBase_(){
  const d=p8UI.data,host=document.getElementById('p8-content'),select=document.getElementById('p8-season');if(!d||!host||!select)return;
  const year=Number(select.value)||d.currentSeason,s=d.seasons.find(x=>x.season===year),c=d.champions.find(x=>x.season===year),manual=d.manual.filter(x=>x.season===year),stats=p8Stats_(s),name=id=>s?.teams.find(t=>t.id===id)?.name||`Team ${id}`,ct=c?.teams.find(t=>t.id===c.id),rt=c?.teams.find(t=>t.id===c.runner),e=escapeHtml,fmt=n=>Number(n).toFixed(2),metric=(label,r,detail)=>`<article class="p8-record"><small>${e(label)}</small><strong>${r?e(detail(r)):'—'}</strong><span>${r?e(r.name):'Awaiting evidence'}</span>${r?.week?`<small>Week ${r.week}</small>`:''}${r?.year?`<small>Season ${r.year}</small>`:''}</article>`;
@@ -9277,7 +9292,7 @@ function p81RenderBase_(){
  ${panel('Manager Legacy · mapped careers',career.length?`<p class="p8-muted">Only commissioner-mapped identities and available verified games. Playoff appearances and titles require an archived championship path.</p>`+table(['Manager','Mapped seasons','W','L','T','Verified games','Playoffs','Titles'],career.map(r=>[r.name,r.seasons,r.w,r.l,r.t,r.n,r.playoffs,r.champ])):'<p class="p8-muted">No manager identities mapped yet. Add stable manager keys in LEAGUE_LEGACY_MANAGERS_V1 to link seasons without guessing ownership.</p>')}
  ${panel('Team Legacy · regular season',stats.teams.length?table(['Team','W','L','T','PF','Verified games'],stats.teams.map(t=>[t.name,t.w,t.l,t.t,fmt(t.pf),t.n])):empty)}
  ${panel('ESPN standings snapshot',s?.standings?.length?`<p class="p8-muted">Captured ${e(s.capturedAt)} · ESPN snapshot, not a reconstructed final ranking.</p>`+table(['Rank','Team','W','L','T','PF'],s.standings.map(t=>[t.rank??'—',name(t.id),t.wins,t.losses,t.ties,fmt(t.pf)])):empty)}
- ${panel('Awards History',manual.length?table(['Award','Winner','Source / notes'],manual.map(x=>[x.award,x.winner,`Commissioner-entered · ${x.notes}`])):'<p class="p8-muted">No commissioner-entered awards for this season. Provisional Season Honors rankings are never archived as official winners.</p>')}
+ ${panel(`${year} Awards Hall of Fame`,v11AwardCards_(v11AwardRows_(d,year))+'<p class="p8-muted">Archived championship and commissioner-entered awards only. Provisional rankings are not official awards.</p>')}
  ${panel('Historic Rivalries · selected season',stats.rival.length?table(['Team A','Team B','A wins','B wins','Ties','Games'],stats.rival.map(r=>[name(r.a),name(r.b),r.aw,r.bw,r.ties,r.n])):empty)}
  ${panel('All-time mapped rivalries',careerRivals.length?table(['Manager A','Manager B','A wins','B wins','Ties','Verified games'],careerRivals.map(r=>[r.a,r.b,r.aw,r.bw,r.ties,r.n])):'<p class="p8-muted">Map both managers to stable identity keys to connect rivalries across seasons.</p>')}
  ${panel('Evidence & coverage',s?`<p class="p8-muted">${e(s.source)}. Missing regular weeks: ${s.missing.length?e(s.missing.join(', ')):'None'}. Team IDs are season-specific; cross-season manager totals are not inferred.</p><div class="p8-weeks">${Array.from({length:s.end},(_,i)=>i+1).map(w=>`<span class="${s.weeks.some(x=>x.week===w)?'p8-ok':''}">WK ${w} · ${s.weeks.some(x=>x.week===w)?'Verified':'Pending'}</span>`).join('')}</div>`:empty)}`;
@@ -9320,7 +9335,7 @@ function p84cCareers_(d){
 const p84cUI={key:'',sort:'titles'};
 function p84cProfile_(){const panel=document.getElementById('p84c-careers');if(!panel||!p8UI.data)return;const d=p8UI.data,e=escapeHtml,fmt=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});let rows;try{rows=p84cCareers_(d);}catch(err){panel.textContent=err.message;return;}const mapped=rows.reduce((n,r)=>n+r.history.length,0),eligible=d.seasons.reduce((n,s)=>n+s.teams.filter(t=>t.eligible).length,0);const order=p84cUI.sort==='pf'?(a,b)=>b.pf-a.pf:p84cUI.sort==='pct'?(a,b)=>b.pct-a.pct||b.n-a.n:p84cUI.sort==='wins'?(a,b)=>b.w-a.w:(a,b)=>b.champ-a.champ||b.w-a.w;rows.sort(order);const r=rows.find(x=>x.key===p84cUI.key)||rows[0];if(r)p84cUI.key=r.key;
  const rec=(w,l,t)=>`${w}–${l}${t?'–'+t:''}`;const cell=(a,b)=>`<article class="p8-record"><small>${e(a)}</small><strong>${e(b)}</strong></article>`;
- panel.innerHTML=`<h3>All-time Manager Legacy</h3><p class="p8-muted">${mapped}/${eligible} eligible season-team identities mapped. Regular-season statistics use archived games only; current season may be incomplete. Playoff totals count championship bracket games only, not consolation. Owner mapping assumes the recorded primary owner managed the season; commissioner review is required for transfers or co-owners.</p>${!r?'<p class="p8-muted">Run previewLeagueManagerLegacy and mapLeagueHistoricalManagers in Apps Script.</p>':`<div class="p81-selects"><label>Manager<select id="p84c-manager">${rows.map(x=>`<option value="${e(x.key)}" ${x.key===r.key?'selected':''}>${e(x.name)}</option>`).join('')}</select></label><label>Rank by<select id="p84c-sort">${[['titles','Championships'],['wins','Wins'],['pct','Win percentage'],['pf','Points for']].map(([k,v])=>`<option value="${k}" ${p84cUI.sort===k?'selected':''}>${v}</option>`).join('')}</select></label></div><div class="p8-champion">${p8Logo_(r.history[0].team)}<div><small>CAREER PROFILE</small><h3>${e(r.name)}</h3><p>${r.champ} championship${r.champ===1?'':'s'} · ${r.history.length} mapped season(s)</p></div></div><div class="p8-records">${cell('Career record',rec(r.w,r.l,r.t))}${cell('Win percentage',(r.pct*100).toFixed(2)+'%')}${cell('Regular-season PF',fmt(r.pf))}${cell('Championships',String(r.champ))}${cell('Archived playoff record',r.history.some(s=>s.playoffKnown)?rec(r.pw,r.pl,r.pt):'Pending')}${cell('Verified playoff appearances',String(r.appearances))}</div><h3>Season history & achievements</h3><div class="p81-leaders">${r.history.map(s=>`<article>${p8Logo_(s.team)}<small>${s.year} · ${s.n}/${s.end} regular games</small><strong>${e(s.team.name)}</strong><b>${rec(s.w,s.l,s.t)}</b><span>${fmt(s.pf)} PF</span><small>${s.champ?'CHAMPION · ':''}${s.w>=10?'10+ WINS · ':''}${s.playoffKnown?'Playoffs '+rec(s.pw,s.pl,s.pt):'Playoff evidence pending'}</small><small>${e(s.source)}</small></article>`).join('')}</div><h3>Career leaderboard</h3><div class="p8-table-wrap"><table><thead><tr><th>Manager</th><th>W–L–T</th><th>Win %</th><th>PF</th><th>Titles</th><th>Seasons</th></tr></thead><tbody>${rows.map(x=>`<tr><td><button type="button" data-p84c-key="${e(x.key)}">${e(x.name)}</button></td><td>${rec(x.w,x.l,x.t)}</td><td>${(x.pct*100).toFixed(2)}%</td><td>${fmt(x.pf)}</td><td>${x.champ}</td><td>${x.history.length}</td></tr>`).join('')}</tbody></table></div>`}`;
+ panel.innerHTML=`<h3>All-time Manager Legacy</h3><p class="p8-muted">${mapped}/${eligible} eligible season-team identities mapped. Regular-season statistics use archived games only; current season may be incomplete. Playoff totals count championship bracket games only, not consolation. Owner mapping assumes the recorded primary owner managed the season; commissioner review is required for transfers or co-owners.</p>${!r?'<p class="p8-muted">Run previewLeagueManagerLegacy and mapLeagueHistoricalManagers in Apps Script.</p>':`<div class="p81-selects"><label>Manager<select id="p84c-manager">${rows.map(x=>`<option value="${e(x.key)}" ${x.key===r.key?'selected':''}>${e(x.name)}</option>`).join('')}</select></label><label>Rank by<select id="p84c-sort">${[['titles','Championships'],['wins','Wins'],['pct','Win percentage'],['pf','Points for']].map(([k,v])=>`<option value="${k}" ${p84cUI.sort===k?'selected':''}>${v}</option>`).join('')}</select></label></div><div class="p8-champion">${p8Logo_(r.history[0].team)}<div><small>CAREER PROFILE</small><h3>${e(r.name)}</h3><p>${r.champ} championship${r.champ===1?'':'s'} · ${r.history.length} mapped season(s)</p></div></div><div class="p8-records">${cell('Career record',rec(r.w,r.l,r.t))}${cell('Win percentage',(r.pct*100).toFixed(2)+'%')}${cell('Regular-season PF',fmt(r.pf))}${cell('Championships',String(r.champ))}${cell('Archived playoff record',r.history.some(s=>s.playoffKnown)?rec(r.pw,r.pl,r.pt):'Pending')}${cell('Verified playoff appearances',String(r.appearances))}</div><h3>Career awards</h3>${v11AwardCards_(v11CareerAwards_(d,r.key))}<h3>Season history & achievements</h3><div class="p81-leaders">${r.history.map(s=>`<article>${p8Logo_(s.team)}<small>${s.year} · ${s.n}/${s.end} regular games</small><strong>${e(s.team.name)}</strong><b>${rec(s.w,s.l,s.t)}</b><span>${fmt(s.pf)} PF</span><small>${s.champ?'CHAMPION · ':''}${s.w>=10?'10+ WINS · ':''}${s.playoffKnown?'Playoffs '+rec(s.pw,s.pl,s.pt):'Playoff evidence pending'}</small><small>${e(s.source)}</small></article>`).join('')}</div><h3>Career leaderboard</h3><div class="p8-table-wrap"><table><thead><tr><th>Manager</th><th>W–L–T</th><th>Win %</th><th>PF</th><th>Titles</th><th>Seasons</th></tr></thead><tbody>${rows.map(x=>`<tr><td><button type="button" data-p84c-key="${e(x.key)}">${e(x.name)}</button></td><td>${rec(x.w,x.l,x.t)}</td><td>${(x.pct*100).toFixed(2)}%</td><td>${fmt(x.pf)}</td><td>${x.champ}</td><td>${x.history.length}</td></tr>`).join('')}</tbody></table></div>`}`;
 }
 const p84cRenderPrevious_=p8Render_;
 p8Render_=function(){p84cRenderPrevious_();const host=document.getElementById('p8-content'),nav=host?.querySelector('.p81-nav');if(!nav)return;const btn=document.createElement('button');btn.type='button';btn.dataset.p81Tab='Managers';btn.textContent='Managers';nav.append(btn);const panel=document.createElement('section');panel.className='p8-panel';panel.id='p84c-careers';panel.dataset.p81Section='Managers';host.append(panel);p84cProfile_();p81ShowSection_();};
